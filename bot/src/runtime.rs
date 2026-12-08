@@ -66,8 +66,13 @@ pub struct EatState {
 }
 
 impl EatState {
+    /// 正在吃
     pub fn busy(&self) -> bool {
         self.since.is_some_and(|t| t.elapsed().as_millis() < 2600)
+    }
+    /// 正在吃,或者已经把吃的换到手上、等着下一轮吃:这段时间刷怪、换武器、钓鱼都让开
+    pub fn active(&self) -> bool {
+        self.busy() || self.prev_slot.is_some()
     }
 }
 
@@ -109,6 +114,30 @@ impl Alerts {
     pub fn current(&mut self) -> Vec<String> {
         self.items.retain(|(_, at)| at.elapsed().as_secs() < 30);
         self.items.iter().map(|(t, _)| t.clone()).collect()
+    }
+}
+
+/// 右键使用手上的东西(抛竿/收竿、吃东西),相当于对着空气右键。
+///
+/// 不走 azalea 的 StartUseItemEvent:它按准星结果只发一个包,对着方块只发"对方块使用"、对着实体只发"右键实体"。
+/// 原版右键这两样没起作用时(拿着鱼竿对着石头、对着别的玩家)会接着发一次"使用物品"。实测两个号站一起、
+/// 一个号重连后,准星前面多了个旧实体,azalea 每次都只发右键实体,竿再也抛不出去。
+/// 鱼竿会挥手(原版 use 返回 SUCCESS),吃东西不挥
+pub fn use_held_item(
+    commands: &mut Commands,
+    bot: Entity,
+    prediction: &mut azalea::interact::BlockStatePredictionHandler,
+    look: &azalea::entity::LookDirection,
+    swing: bool,
+) {
+    use azalea::protocol::packets::game::{ServerboundUseItem, s_interact::InteractionHand};
+    let seq = prediction.start_predicting();
+    commands.trigger(azalea::packet::game::SendGamePacketEvent::new(
+        bot,
+        ServerboundUseItem { hand: InteractionHand::MainHand, seq, y_rot: look.y_rot(), x_rot: look.x_rot() },
+    ));
+    if swing {
+        commands.trigger(azalea::interact::SwingArmEvent { entity: bot });
     }
 }
 

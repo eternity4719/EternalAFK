@@ -4,19 +4,17 @@ use std::time::{Duration, Instant};
 
 use azalea::{
     ecs::prelude::*,
-    entity::{Dead, LocalEntity, inventory::Inventory, metadata::Health},
-    interact::StartUseItemEvent,
-    inventory::SetSelectedHotbarSlotEvent,
+    entity::{Dead, LocalEntity, LookDirection, inventory::Inventory, metadata::Health},
+    interact::BlockStatePredictionHandler,
+    inventory::{ContainerClickEvent, SetSelectedHotbarSlotEvent},
     local_player::Hunger,
-    protocol::packets::game::s_interact::InteractionHand,
 };
-use azalea::inventory::ContainerClickEvent;
 use azalea_inventory::operations::{ClickOperation, SwapClick};
 
 use crate::{
     config::Mode,
     items::{self, HOTBAR_START, MAIN_START},
-    runtime::{Alerts, BotSettings, EatState, TickCount},
+    runtime::{Alerts, BotSettings, EatState, TickCount, use_held_item},
     state::Shared,
 };
 
@@ -26,16 +24,25 @@ pub fn auto_eat(
     tick: Res<TickCount>,
     mut commands: Commands,
     mut bots: Query<
-        (Entity, &BotSettings, &Inventory, &Hunger, Option<&Health>, &mut EatState, &mut Alerts),
+        (
+            Entity,
+            &BotSettings,
+            &Inventory,
+            &Hunger,
+            Option<&Health>,
+            &mut EatState,
+            &mut Alerts,
+            &mut BlockStatePredictionHandler,
+            &LookDirection,
+        ),
         (With<LocalEntity>, Without<Dead>),
     >,
-    mut use_item: MessageWriter<StartUseItemEvent>,
     shared: Res<Shared>,
 ) {
     if !tick.0.is_multiple_of(5) {
         return;
     }
-    for (bot, settings, inv, hunger, health, mut eat, mut alerts) in &mut bots {
+    for (bot, settings, inv, hunger, health, mut eat, mut alerts, mut prediction, look) in &mut bots {
         // 吃完了:换回原来的格子
         if eat.since.is_some() && !eat.busy() {
             eat.since = None;
@@ -55,14 +62,26 @@ pub fn auto_eat(
         let hp = health.map(|h| h.0).unwrap_or(20.0);
         let hungry = hunger.food <= survival.eat_food_below || (hp <= survival.eat_health_below && hunger.food < 20);
         if !hungry {
+            // 换上吃的以后又不饿了(饱食度自己回上来了):把格子换回去
+            if let Some(prev) = eat.prev_slot.take() {
+                commands.trigger(SetSelectedHotbarSlotEvent { entity: bot, slot: prev });
+            }
             continue;
         }
         if eat.last_try.is_some_and(|t| t.elapsed() < Duration::from_secs(4)) {
             continue;
         }
-        eat.last_try = Some(Instant::now());
 
         let slots = inv.inventory_menu.slots();
+        // 手上已经是吃的(上一轮刚切过来):直接吃
+        let held = HOTBAR_START + inv.selected_hotbar_slot as usize;
+        if items::is_food(&slots[held], &survival.food_blacklist) {
+            eat.last_try = Some(Instant::now());
+            use_held_item(&mut commands, bot, &mut prediction, look, false);
+            eat.since = Some(Instant::now());
+            shared.log(&settings.name, "info", format!("饱食度 {}、血量 {:.0},开吃", hunger.food, hp));
+            continue;
+        }
         let best_in = |range: std::ops::Range<usize>| {
             range
                 .filter(|&i| items::is_food(&slots[i], &survival.food_blacklist))
@@ -87,13 +106,14 @@ pub fn auto_eat(
                 inv.selected_hotbar_slot
             }
         };
-        eat.prev_slot = (slot != inv.selected_hotbar_slot).then_some(inv.selected_hotbar_slot);
+        // 先把吃的拿到手上,下一轮(5 tick 后)再吃:切格子的包 azalea 在 tick 里稍后才发,
+        // 这一轮就吃的话服务器可能先收到"使用"后收到"切格子",吃的是原来那格
+        if eat.prev_slot.is_none() {
+            eat.prev_slot = Some(inv.selected_hotbar_slot);
+        }
         if slot != inv.selected_hotbar_slot {
             commands.trigger(SetSelectedHotbarSlotEvent { entity: bot, slot });
         }
-        use_item.write(StartUseItemEvent { entity: bot, hand: InteractionHand::MainHand, force_block: None });
-        eat.since = Some(Instant::now());
-        shared.log(&settings.name, "info", format!("饱食度 {}、血量 {:.0},开吃", hunger.food, hp));
     }
 }
 
@@ -126,7 +146,7 @@ pub fn auto_weapon(
     }
     for (bot, settings, inv, eat) in &bots {
         let cfg = settings.cfg();
-        if cfg.mode != Mode::Farm || !cfg.combat.auto_weapon || eat.since.is_some() || inv.id != 0 {
+        if cfg.mode != Mode::Farm || !cfg.combat.auto_weapon || eat.active() || inv.id != 0 {
             continue;
         }
         let keep = cfg.combat.weapon_keep_percent;

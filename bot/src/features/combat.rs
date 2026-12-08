@@ -97,7 +97,7 @@ pub fn combat_tick(
             continue;
         }
         let combat = &cfg.combat;
-        if eat.busy() {
+        if eat.active() {
             continue;
         }
         if tick.0.saturating_sub(state.last_attack) < combat.interval_ticks.max(1) as u64 {

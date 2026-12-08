@@ -17,10 +17,10 @@ use azalea::{
     },
     core::entity_id::MinecraftEntityId,
     chat::SendChatEvent,
-    interact::StartUseItemEvent,
+    interact::BlockStatePredictionHandler,
     inventory::{ContainerClickEvent, SetSelectedHotbarSlotEvent},
     packet::game::ReceiveGamePacketEvent,
-    protocol::packets::game::{ClientboundGamePacket, s_interact::InteractionHand},
+    protocol::packets::game::ClientboundGamePacket,
     registry::builtin::EntityKind,
 };
 use azalea_inventory::operations::{ClickOperation, SwapClick, ThrowClick};
@@ -29,7 +29,7 @@ use rand::Rng;
 use crate::{
     config::{FullAction, Mode},
     items::{self, HOTBAR_START, MAIN_START, strip_ns},
-    runtime::{Alerts, BotSettings, EatState, InvWatch, TickCount},
+    runtime::{Alerts, BotSettings, EatState, InvWatch, TickCount, use_held_item},
     state::Shared,
 };
 
@@ -76,6 +76,7 @@ pub fn track_bobbers(
             continue;
         }
         let Ok((me, mut fish)) = bots.get_mut(event.entity) else { continue };
+        tracing::debug!("浮漂生成 id={:?} 主人={} 我={}", p.id, p.data, me.0);
         if p.data == me.0 {
             fish.bobber = Some(p.id);
         }
@@ -97,22 +98,22 @@ pub fn fishing_tick(
             &EatState,
             &mut InvWatch,
             &mut Alerts,
+            &mut BlockStatePredictionHandler,
         ),
         (With<LocalEntity>, Without<Dead>),
     >,
     bobbers: Query<(&Biting, &HookedEntity), With<FishingBobber>>,
-    mut use_item: MessageWriter<StartUseItemEvent>,
     mut chat: MessageWriter<SendChatEvent>,
     shared: Res<Shared>,
 ) {
-    for (bot, settings, inv, index, mut look, mut fish, eat, mut watch, mut alerts) in &mut bots {
+    for (bot, settings, inv, index, mut look, mut fish, eat, mut watch, mut alerts, mut prediction) in &mut bots {
         let cfg = settings.cfg();
         if cfg.mode != Mode::Fish {
             fish.phase = Phase::Idle;
             continue;
         }
         let fishing = &cfg.fishing;
-        if eat.since.is_some() || inv.id != 0 {
+        if eat.active() || inv.id != 0 {
             continue;
         }
 
@@ -131,16 +132,13 @@ pub fn fishing_tick(
         }
 
         let bobber = fish.bobber.and_then(|id| index.get_by_minecraft_entity(id));
-        let reel = |use_item: &mut MessageWriter<StartUseItemEvent>| {
-            use_item.write(StartUseItemEvent { entity: bot, hand: InteractionHand::MainHand, force_block: None });
-        };
 
         match fish.phase {
             Phase::Idle => {
                 if !ensure_rod(bot, inv, fishing.rod_keep_durability, &mut commands, &mut alerts) {
                     continue;
                 }
-                reel(&mut use_item);
+                use_held_item(&mut commands, bot, &mut prediction, &look, true);
                 fish.bobber = None;
                 fish.phase = Phase::Casting(Instant::now());
                 fish.casts += 1;
@@ -168,14 +166,14 @@ pub fn fishing_tick(
                 let Ok((biting, hooked)) = bobbers.get(entity) else { continue };
                 let timeout = since.elapsed() > Duration::from_secs(fishing.recast_secs.max(5) as u64);
                 if biting.0 {
-                    reel(&mut use_item);
+                    use_held_item(&mut commands, bot, &mut prediction, &look, true);
                     // 收竿后 3 秒内背包多出来的算渔获
                     watch.catch_until = Some(Instant::now() + Duration::from_secs(3));
                     let pause = rand::rng().random_range(500..1300);
                     fish.phase = Phase::Cooldown(Instant::now() + Duration::from_millis(pause));
                 } else if hooked.0 != 0 || timeout {
                     // 钩到了生物/玩家,或者太久没咬钩:收回重抛
-                    reel(&mut use_item);
+                    use_held_item(&mut commands, bot, &mut prediction, &look, true);
                     fish.phase = Phase::Cooldown(Instant::now() + Duration::from_millis(800));
                 }
             }

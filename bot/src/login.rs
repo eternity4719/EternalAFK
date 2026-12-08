@@ -73,11 +73,15 @@ pub fn real_client_information() -> ClientInformation {
     }
 }
 
-/// azalea 开始加入服务器时就插一份默认设置(英文、不出现在列表),刚插进来时整份换掉;
-/// 真正发出去是在离开登录阶段的时候,远在这之后
-fn disguise_client_information(mut query: Query<&mut ClientInformation, Added<ClientInformation>>) {
+/// azalea 每次开始加入服务器(包括掉线重连,复用同一个实体)都插一份默认设置(英文、不出现在列表)。
+/// 一变就检查,不是我们的就整份换掉;真正发出去是在离开登录阶段的时候,远在这之后。
+/// 只看 Added 不够:重连时组件早就在了,插入算"改动"不算"新加",实测重连后被服务器认成挂机客户端
+fn disguise_client_information(mut query: Query<&mut ClientInformation, Changed<ClientInformation>>) {
+    let real = real_client_information();
     for mut info in &mut query {
-        *info = real_client_information();
+        if info.language != real.language || info.allows_listing != real.allows_listing || info.view_distance != real.view_distance {
+            *info = real.clone();
+        }
     }
 }
 

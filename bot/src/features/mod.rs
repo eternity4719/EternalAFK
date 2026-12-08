@@ -2,6 +2,7 @@
 
 pub mod automation;
 pub mod combat;
+pub mod debug;
 pub mod fishing;
 pub mod survival;
 pub mod view;
@@ -37,16 +38,17 @@ impl Plugin for FeaturesPlugin {
                 GameTick,
                 (
                     count_ticks,
-                    survival::auto_eat,
-                    survival::auto_weapon,
-                    combat::combat_tick.before(azalea::movement::send_position),
-                    fishing::fishing_tick,
+                    // 出手、用物品都排在这一 tick 的移动包之前发,和原版 handleKeybinds 在 tick 开头处理按键一样
+                    (survival::auto_eat, survival::auto_weapon, combat::combat_tick, fishing::fishing_tick)
+                        .chain()
+                        .before(azalea::movement::send_position),
                     combat::prune_hits,
                     watch::watch_inventory,
                     automation::automation_tick,
                     survival::quit_on_low_health,
                     view::snapshot,
                     view::draw_map,
+                    debug::dump_components,
                 )
                     .chain(),
             );
