@@ -1,0 +1,269 @@
+//! 站桩刷怪。严格按原版客户端做得到的来,服务器的反作弊(XAntiHack、Grim)一条都不会触发:
+//!
+//! - 每 tick 最多打一只(原版一次点击只打准星对着的那一个实体);
+//! - 只打看得见的(从眼睛到怪的视线不能被方块挡住,和原版准星取目标一样用方块轮廓判);
+//! - 2.8 格以内(眼睛沿视线到怪碰撞箱的距离)。原版上限 3,但怪在动,两边看到的位置差几厘米,按 3 打 Grim 会报 Reach;
+//! - 先转头再出手:这一 tick 把视角转向目标,攻击包 azalea 排到下一 tick 发,服务器收到攻击时最近一次视角正对着它;
+//! - 出手后挥手(azalea 的攻击自带);吃东西、用物品时不打。
+//!
+//! 怪各自有 10 tick 受伤无敌时间,范围里有别的怪就轮着打,伤害不浪费。
+
+use std::time::{Duration, Instant};
+
+use azalea::{
+    Vec3,
+    attack::{AttackEvent, AttackStrengthScale},
+    bot::direction_looking_at,
+    core::aabb::Aabb,
+    ecs::prelude::*,
+    entity::{
+        Dead, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
+        dimensions::EntityDimensions,
+        metadata::{AbstractAgeableBaby, AbstractMonster, CustomName, Health, PiglinBaby, Tame, ZoglinBaby, ZombieBaby},
+    },
+    entity::indexing::EntityIdIndex,
+    local_player::WorldHolder,
+    packet::game::ReceiveGamePacketEvent,
+    physics::clip::{BlockShapeType, ClipContext, FluidPickType, clip},
+    protocol::packets::game::ClientboundGamePacket,
+    world::WorldName,
+};
+
+use crate::{
+    config::{Mode, TargetSort},
+    items::strip_ns,
+    runtime::{BotSettings, CombatState, EatState, TickCount},
+    state::Shared,
+};
+
+/// 受伤无敌时间(tick):这段时间内再打同一只只算超出上一下的伤害,所以优先打别的
+const HURT_COOLDOWN: u64 = 10;
+
+/// 怪碰撞箱往里缩一点再瞄,别瞄在边上被插值误差带出去
+const AIM_SHRINK: f64 = 0.1;
+
+/// 默认的敌对生物:带 AbstractMonster 标记的,外加这些不在怪物类目下但会主动打人的
+const EXTRA_HOSTILE: &[&str] = &["slime", "magma_cube", "ghast", "phantom", "shulker", "hoglin", "ender_dragon"];
+
+/// 带 AbstractMonster 标记、但默认不打的(打了会惹一群,或者不该打)
+const PASSIVE_MONSTERS: &[&str] = &["piglin", "piglin_brute", "zombified_piglin", "enderman", "endermite", "creaking", "warden", "wither"];
+
+#[allow(clippy::type_complexity)]
+pub fn combat_tick(
+    tick: Res<TickCount>,
+    mut bots: Query<
+        (
+            Entity,
+            &BotSettings,
+            &Position,
+            &EntityDimensions,
+            &mut LookDirection,
+            &WorldName,
+            &WorldHolder,
+            Option<&AttackStrengthScale>,
+            &mut CombatState,
+            &EatState,
+            &EntityIdIndex,
+        ),
+        (With<LocalEntity>, Without<Dead>),
+    >,
+    mobs: Query<
+        (
+            Entity,
+            &EntityKindComponent,
+            &Physics,
+            &WorldName,
+            Option<&CustomName>,
+            Option<&Health>,
+            Option<&Tame>,
+            Option<&AbstractMonster>,
+            (Option<&AbstractAgeableBaby>, Option<&ZombieBaby>, Option<&PiglinBaby>, Option<&ZoglinBaby>),
+        ),
+        (Without<LocalEntity>, Without<Dead>),
+    >,
+    mut attacks: MessageWriter<AttackEvent>,
+    shared: Res<Shared>,
+) {
+    for (bot, settings, pos, dims, mut look, world_name, world, strength, mut state, eat, index) in &mut bots {
+        let cfg = settings.cfg();
+        if cfg.mode != Mode::Farm {
+            state.target_name.clear();
+            continue;
+        }
+        let combat = &cfg.combat;
+        if eat.busy() {
+            continue;
+        }
+        if tick.0.saturating_sub(state.last_attack) < combat.interval_ticks.max(1) as u64 {
+            continue;
+        }
+        if combat.wait_full_charge && strength.is_some_and(|s| s.0 < 1.0) {
+            continue;
+        }
+
+        let eye = pos.up(dims.eye_height as f64);
+        // 上限 2.9:按 3 格打,怪在动,Grim 看到的距离会多出几厘米,报 Reach
+        let range = combat.range.clamp(0.5, 2.9);
+        let chunks = &world.shared.read().chunks;
+
+        let mut best: Option<(Entity, Vec3, f64, String)> = None;
+        for (mob, kind, physics, mob_world, name, health, tame, monster, babies) in &mobs {
+            // 只打这个号自己正在追踪的实体:重生、传送后 ECS 里会残留它已经不追踪的旧实体,
+            // 攻击包要填这个号眼里的实体编号,查不到 azalea 就不发包(只打一行警告)
+            if mob_world != world_name || index.get_by_ecs_entity(mob).is_none() {
+                continue;
+            }
+            let id = strip_ns(kind.0.to_str());
+            if !wanted(id, monster.is_some(), combat) {
+                continue;
+            }
+            if combat.ignore_named && name.is_some_and(|n| n.0.is_some()) {
+                continue;
+            }
+            if combat.ignore_tamed && tame.is_some_and(|t| t.0) {
+                continue;
+            }
+            let baby = babies.0.is_some_and(|b| b.0) || babies.1.is_some_and(|b| b.0) || babies.2.is_some_and(|b| b.0) || babies.3.is_some_and(|b| b.0);
+            if combat.ignore_baby && baby {
+                continue;
+            }
+            if health.is_some_and(|h| h.0 <= 0.0) {
+                continue;
+            }
+
+            let bbox = physics.bounding_box;
+            let aim = bbox.get_center();
+            // 沿视线到碰撞箱的距离(眼睛在箱子里算 0)
+            let Some(reach) = reach_along(&bbox, eye, aim) else { continue };
+            if reach > range {
+                continue;
+            }
+            if !visible(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) {
+                continue;
+            }
+
+            // 打分越小越优先:受伤无敌中的排后面
+            let recently_hit = state.hits.get(&mob).is_some_and(|(t, _)| tick.0.saturating_sub(*t) < HURT_COOLDOWN);
+            let base = match combat.sort {
+                TargetSort::Angle => angle_to(&look, eye, aim),
+                TargetSort::Nearest => reach,
+                TargetSort::LowestHealth => health.map(|h| h.0 as f64).unwrap_or(20.0),
+            };
+            let score = base + if recently_hit { 10_000.0 } else { 0.0 };
+            if best.as_ref().is_none_or(|b| score < b.2) {
+                best = Some((mob, aim, score, id.to_owned()));
+            }
+        }
+
+        let Some((target, aim, _, id)) = best else {
+            state.target_name.clear();
+            continue;
+        };
+
+        // 这一 tick 转头,攻击包下一 tick 发(azalea 的攻击排在下一 tick 的移动包之前)
+        look.update(direction_looking_at(eye, aim));
+        attacks.write(AttackEvent { entity: bot, target });
+        state.last_attack = tick.0;
+        state.hits.insert(target, (tick.0, id.clone()));
+        state.last_hit_at = Some(Instant::now());
+        state.idle_fired = false;
+        if state.target_name != id {
+            state.target_name = id;
+        }
+        shared.stats_mut(&settings.name, |s| s.attacks += 1);
+    }
+}
+
+/// 有怪死了(服务器广播实体事件 3 = 死亡):最近 3 秒内打过它的号里最后出手的那个记一次击杀。
+/// azalea 只给自己的号挂 Dead 标记,别的实体死了看不出来,只能听这个事件。
+/// 同一只怪死了附近每个号都会收到一次,先认领的把打击记录删掉,后面的就找不到了,不会重复计
+pub fn count_kills(
+    tick: Res<TickCount>,
+    mut events: MessageReader<ReceiveGamePacketEvent>,
+    indexes: Query<&EntityIdIndex, With<LocalEntity>>,
+    mut bots: Query<(&BotSettings, &mut CombatState), With<LocalEntity>>,
+    shared: Res<Shared>,
+) {
+    for event in events.read() {
+        let ClientboundGamePacket::EntityEvent(p) = event.packet.as_ref() else { continue };
+        if p.event_id != 3 {
+            continue;
+        }
+        let Ok(index) = indexes.get(event.entity) else { continue };
+        let Some(mob) = index.get_by_minecraft_entity(p.entity_id) else { continue };
+        let mut owners: Vec<(&BotSettings, Mut<CombatState>)> = bots.iter_mut().collect();
+        let killer = owners
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (_, state))| state.hits.get(&mob).map(|(t, _)| (*t, i)))
+            .filter(|(t, _)| tick.0.saturating_sub(*t) < 60)
+            .max_by_key(|(t, _)| *t);
+        let Some((_, i)) = killer else { continue };
+        let (settings, state) = &mut owners[i];
+        let Some((_, kind)) = state.hits.remove(&mob) else { continue };
+        state.recent_kills.push(Instant::now());
+        shared.stats_mut(&settings.name, |s| s.add_kill(&kind));
+    }
+}
+
+/// 打过的记录别一直攒着:超过 5 秒的清掉
+pub fn prune_hits(tick: Res<TickCount>, mut bots: Query<&mut CombatState, With<LocalEntity>>) {
+    if !tick.0.is_multiple_of(20) {
+        return;
+    }
+    for mut state in &mut bots {
+        let now = tick.0;
+        state.hits.retain(|_, (t, _)| now.saturating_sub(*t) < 100);
+        state.recent_kills.retain(|t| t.elapsed() < Duration::from_secs(60));
+    }
+}
+
+fn wanted(id: &str, monster: bool, combat: &crate::config::CombatConfig) -> bool {
+    if !combat.targets.is_empty() {
+        return combat.targets.iter().any(|t| strip_ns(t.trim()) == id);
+    }
+    match id {
+        "zombified_piglin" => return combat.include_zombified_piglin,
+        "enderman" => return combat.include_enderman,
+        _ => {}
+    }
+    if PASSIVE_MONSTERS.contains(&id) {
+        return false;
+    }
+    monster || EXTRA_HOSTILE.contains(&id)
+}
+
+/// 视线从 eye 射向 aim,和碰撞箱的交点离眼睛多远;眼睛在箱子里返回 0
+fn reach_along(bbox: &Aabb, eye: Vec3, aim: Vec3) -> Option<f64> {
+    if bbox.contains(eye) {
+        return Some(0.0);
+    }
+    let dir = (aim - eye).normalize();
+    let far = eye + dir * 8.0;
+    bbox.clip(eye, far).map(|hit| hit.distance_to(eye))
+}
+
+/// 原版准星取目标:视线被方块轮廓挡住就打不到。碰撞箱中心和上下几个点,任意一条通就算看得见
+fn visible(chunks: &azalea::world::ChunkStorage, eye: Vec3, bbox: &Aabb) -> bool {
+    let c = bbox.get_center();
+    let points = [
+        c,
+        Vec3::new(c.x, bbox.max.y - 0.05, c.z),
+        Vec3::new(c.x, bbox.min.y + 0.05, c.z),
+    ];
+    points.into_iter().any(|p| {
+        let hit = clip(
+            chunks,
+            ClipContext { from: eye, to: p, block_shape_type: BlockShapeType::Outline, fluid_pick_type: FluidPickType::None },
+        );
+        hit.miss || hit.location.distance_to(eye) >= p.distance_to(eye) - 1e-3
+    })
+}
+
+/// 当前视角转到目标要转多少度
+fn angle_to(look: &LookDirection, eye: Vec3, aim: Vec3) -> f64 {
+    let want = direction_looking_at(eye, aim);
+    let dy = ((want.y_rot() - look.y_rot()).rem_euclid(360.0) + 540.0) % 360.0 - 180.0;
+    let dx = want.x_rot() - look.x_rot();
+    ((dy * dy + dx * dx) as f64).sqrt()
+}

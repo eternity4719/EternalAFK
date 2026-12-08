@@ -1,0 +1,160 @@
+//! 生存:自动吃东西、血太少下线保命、刷怪时自动换武器。
+
+use std::time::{Duration, Instant};
+
+use azalea::{
+    ecs::prelude::*,
+    entity::{Dead, LocalEntity, inventory::Inventory, metadata::Health},
+    interact::StartUseItemEvent,
+    inventory::SetSelectedHotbarSlotEvent,
+    local_player::Hunger,
+    protocol::packets::game::s_interact::InteractionHand,
+};
+use azalea::inventory::ContainerClickEvent;
+use azalea_inventory::operations::{ClickOperation, SwapClick};
+
+use crate::{
+    config::Mode,
+    items::{self, HOTBAR_START, MAIN_START},
+    runtime::{Alerts, BotSettings, EatState, TickCount},
+    state::Shared,
+};
+
+/// 吃完(2.6 秒)换回原来的格子;饿了就挑快捷栏里最顶饱的吃,快捷栏没有就从背包里换一个上来
+#[allow(clippy::type_complexity)]
+pub fn auto_eat(
+    tick: Res<TickCount>,
+    mut commands: Commands,
+    mut bots: Query<
+        (Entity, &BotSettings, &Inventory, &Hunger, Option<&Health>, &mut EatState, &mut Alerts),
+        (With<LocalEntity>, Without<Dead>),
+    >,
+    mut use_item: MessageWriter<StartUseItemEvent>,
+    shared: Res<Shared>,
+) {
+    if !tick.0.is_multiple_of(5) {
+        return;
+    }
+    for (bot, settings, inv, hunger, health, mut eat, mut alerts) in &mut bots {
+        // 吃完了:换回原来的格子
+        if eat.since.is_some() && !eat.busy() {
+            eat.since = None;
+            if let Some(prev) = eat.prev_slot.take() {
+                commands.trigger(SetSelectedHotbarSlotEvent { entity: bot, slot: prev });
+            }
+            continue;
+        }
+        if eat.busy() {
+            continue;
+        }
+        let cfg = settings.cfg();
+        let survival = &cfg.survival;
+        if !survival.auto_eat {
+            continue;
+        }
+        let hp = health.map(|h| h.0).unwrap_or(20.0);
+        let hungry = hunger.food <= survival.eat_food_below || (hp <= survival.eat_health_below && hunger.food < 20);
+        if !hungry {
+            continue;
+        }
+        if eat.last_try.is_some_and(|t| t.elapsed() < Duration::from_secs(4)) {
+            continue;
+        }
+        eat.last_try = Some(Instant::now());
+
+        let slots = inv.inventory_menu.slots();
+        let best_in = |range: std::ops::Range<usize>| {
+            range
+                .filter(|&i| items::is_food(&slots[i], &survival.food_blacklist))
+                .max_by_key(|&i| items::food_value(&slots[i]))
+        };
+        let slot = match best_in(HOTBAR_START..HOTBAR_START + 9) {
+            Some(i) => (i - HOTBAR_START) as u8,
+            None => {
+                // 快捷栏没吃的:把背包里的换到当前格吃,吃完这格里是吃的,原来那件被换去背包了,下一轮换武器/鱼竿会再换回来
+                let Some(from) = best_in(MAIN_START..HOTBAR_START) else {
+                    alerts.push("饿了,但背包里没有能吃的");
+                    continue;
+                };
+                if inv.id != 0 {
+                    continue;
+                }
+                commands.trigger(ContainerClickEvent {
+                    entity: bot,
+                    window_id: 0,
+                    operation: ClickOperation::Swap(SwapClick { source_slot: from as u16, target_slot: inv.selected_hotbar_slot }),
+                });
+                inv.selected_hotbar_slot
+            }
+        };
+        eat.prev_slot = (slot != inv.selected_hotbar_slot).then_some(inv.selected_hotbar_slot);
+        if slot != inv.selected_hotbar_slot {
+            commands.trigger(SetSelectedHotbarSlotEvent { entity: bot, slot });
+        }
+        use_item.write(StartUseItemEvent { entity: bot, hand: InteractionHand::MainHand, force_block: None });
+        eat.since = Some(Instant::now());
+        shared.log(&settings.name, "info", format!("饱食度 {}、血量 {:.0},开吃", hunger.food, hp));
+    }
+}
+
+/// 血量掉到设定值以下就下线保命(交给引擎,它会取消自动重连)
+pub fn quit_on_low_health(
+    bots: Query<(&BotSettings, Option<&Health>), (With<LocalEntity>, Without<Dead>, With<Hunger>)>,
+    shared: Res<Shared>,
+) {
+    for (settings, health) in &bots {
+        let limit = settings.cfg().survival.quit_health_below;
+        let Some(hp) = health.map(|h| h.0) else { continue };
+        if limit <= 0.0 || hp <= 0.0 || hp > limit {
+            continue;
+        }
+        let mut requests = shared.stop_requests.lock();
+        if !requests.iter().any(|(n, _)| n == &settings.name) {
+            requests.push((settings.name.clone(), format!("血量只剩 {hp:.1},下线保命")));
+        }
+    }
+}
+
+/// 刷怪时手上拿最好的武器;快要坏的换下来。快捷栏没有武器就从背包里换一把到当前格
+pub fn auto_weapon(
+    tick: Res<TickCount>,
+    mut commands: Commands,
+    bots: Query<(Entity, &BotSettings, &Inventory, &EatState), (With<LocalEntity>, Without<Dead>)>,
+) {
+    if !tick.0.is_multiple_of(10) {
+        return;
+    }
+    for (bot, settings, inv, eat) in &bots {
+        let cfg = settings.cfg();
+        if cfg.mode != Mode::Farm || !cfg.combat.auto_weapon || eat.since.is_some() || inv.id != 0 {
+            continue;
+        }
+        let keep = cfg.combat.weapon_keep_percent;
+        let slots = inv.inventory_menu.slots();
+        let usable = |i: usize| {
+            let s = &slots[i];
+            let score = items::weapon_score(s);
+            (score > 0 && items::durability_percent(s) >= keep.max(1)).then_some(score)
+        };
+        let held = HOTBAR_START + inv.selected_hotbar_slot as usize;
+        let best_hotbar = (HOTBAR_START..HOTBAR_START + 9).filter_map(|i| usable(i).map(|s| (i, s))).max_by_key(|&(_, s)| s);
+        let best_main = (MAIN_START..HOTBAR_START).filter_map(|i| usable(i).map(|s| (i, s))).max_by_key(|&(_, s)| s);
+        let held_score = usable(held).unwrap_or(0);
+
+        match (best_hotbar, best_main) {
+            (Some((i, s)), main) if main.is_none_or(|(_, m)| m <= s) => {
+                if i != held && s > held_score {
+                    commands.trigger(SetSelectedHotbarSlotEvent { entity: bot, slot: (i - HOTBAR_START) as u8 });
+                }
+            }
+            (_, Some((from, s))) if s > held_score => {
+                commands.trigger(ContainerClickEvent {
+                    entity: bot,
+                    window_id: 0,
+                    operation: ClickOperation::Swap(SwapClick { source_slot: from as u16, target_slot: inv.selected_hotbar_slot }),
+                });
+            }
+            _ => {}
+        }
+    }
+}

@@ -14,7 +14,6 @@ use azalea::{
     packet::{
         config::{ReceiveConfigPacketEvent, SendConfigPacketEvent},
         game::ReceiveGamePacketEvent,
-        login::InLoginState,
     },
     protocol::{
         common::{client_information::ParticleStatus, length_prefixed_nbt::LengthPrefixedNbt},
@@ -74,9 +73,11 @@ pub fn real_client_information() -> ClientInformation {
     }
 }
 
-fn disguise_client_information(mut commands: Commands, query: Query<Entity, (With<InLoginState>, Without<ClientInformation>)>) {
-    for entity in &query {
-        commands.entity(entity).insert(real_client_information());
+/// azalea 开始加入服务器时就插一份默认设置(英文、不出现在列表),刚插进来时整份换掉;
+/// 真正发出去是在离开登录阶段的时候,远在这之后
+fn disguise_client_information(mut query: Query<&mut ClientInformation, Added<ClientInformation>>) {
+    for mut info in &mut query {
+        *info = real_client_information();
     }
 }
 

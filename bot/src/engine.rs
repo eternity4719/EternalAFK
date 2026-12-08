@@ -1,0 +1,411 @@
+//! 引擎:单独一条线程跑 azalea 的 swarm(所有号共用一个 ECS、共用一份世界数据),界面通过指令通道控制它。
+//!
+//! 重连用 azalea 自带的按实体重连(`AutoReconnectDelay` 组件),每次掉线换一个区间内的随机延迟;
+//! 手动停止时把这个组件摘掉再断开,就不会再连回去。
+
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::PathBuf,
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
+
+use azalea::{
+    Client, Event,
+    account::Account,
+    auto_reconnect::{AutoReconnectDelay, InternalReconnectAfter},
+    inventory::{ContainerClickEvent, SetSelectedHotbarSlotEvent},
+    prelude::*,
+    swarm::{Swarm, SwarmBuilder, SwarmEvent},
+};
+use azalea_inventory::operations::{ClickOperation, ThrowClick};
+use parking_lot::{Mutex, RwLock};
+use rand::Rng;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tracing::{info, warn};
+
+use crate::{
+    config::{AccountConfig, AppConfig},
+    features::FeaturesPlugin,
+    login::{LoginPlugin, Passwords},
+    netsqueeze::NetSqueezePlugin,
+    runtime::BotSettings,
+    state::{AccountStats, Shared, SharedPlugin, Status},
+};
+
+/// 界面发给引擎的指令
+#[derive(Debug)]
+pub enum Cmd {
+    /// 整份新配置(加号删号、改设置都走这个);改了服务器地址的话,之后上线的号连新地址
+    SetConfig(AppConfig),
+    Start(String),
+    Stop(String),
+    StartAll,
+    StopAll,
+    /// 代发聊天或指令(/ 开头)
+    Chat(String, String),
+    /// 丢掉背包某一格(整组)
+    Drop(String, usize),
+    /// 选快捷栏某一格(0~8)
+    Select(String, u8),
+    Shutdown,
+}
+
+pub struct Engine {
+    tx: UnboundedSender<Cmd>,
+    pub shared: Shared,
+}
+
+impl Engine {
+    /// 起引擎线程。data_dir 放统计文件
+    pub fn start(config: AppConfig, data_dir: PathBuf) -> Self {
+        let shared = Shared::default();
+        *shared.stats.lock() = load_stats(&data_dir);
+        let (tx, rx) = unbounded_channel();
+        let state = EngineState {
+            rx: Arc::new(Mutex::new(Some(rx))),
+            shared: shared.clone(),
+            config: Arc::new(RwLock::new(config)),
+            passwords: Passwords::default(),
+            data_dir,
+        };
+        for account in &state.config.read().accounts {
+            shared.view_mut(&account.name, |_| {});
+        }
+        thread::Builder::new()
+            .name("eternity-engine".into())
+            .spawn(move || run(state))
+            .expect("起引擎线程失败");
+        Self { tx, shared }
+    }
+
+    pub fn send(&self, cmd: Cmd) {
+        let _ = self.tx.send(cmd);
+    }
+}
+
+/// azalea 要求 swarm state 能 Default(用不到,引擎显式给)
+#[derive(Clone, Resource, Default)]
+struct EngineState {
+    rx: Arc<Mutex<Option<UnboundedReceiver<Cmd>>>>,
+    shared: Shared,
+    config: Arc<RwLock<AppConfig>>,
+    passwords: Passwords,
+    data_dir: PathBuf,
+}
+
+fn run(state: EngineState) {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("起 tokio 失败");
+    rt.block_on(async move {
+        loop {
+            let server = state.config.read().server.clone();
+            info!("引擎启动,服务器 {server}");
+            let exit = SwarmBuilder::new()
+                .add_plugins((
+                    SharedPlugin(state.shared.clone()),
+                    LoginPlugin { passwords: state.passwords.clone() },
+                    NetSqueezePlugin,
+                    FeaturesPlugin,
+                ))
+                .set_handler(handle_bot)
+                .set_swarm_handler(handle_swarm)
+                .set_swarm_state(state.clone())
+                .reconnect_after(None)
+                .start(server.as_str())
+                .await;
+            if state.rx.lock().is_none() && matches!(exit, AppExit::Success) {
+                // 正常退出(界面关了)
+                save_stats(&state.data_dir, &state.shared.stats.lock());
+                return;
+            }
+            // 地址解析失败之类:过一会儿再起,期间界面上显示连不上
+            warn!("引擎退出({exit:?}),10 秒后重试");
+            for name in state.config.read().accounts.iter().map(|a| a.name.clone()) {
+                state.shared.view_mut(&name, |v| {
+                    if v.status != Status::Offline {
+                        v.status = Status::Reconnecting;
+                        v.status_text = format!("解析不了服务器地址 {server},10 秒后重试");
+                    }
+                });
+            }
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        }
+    });
+}
+
+async fn handle_swarm(swarm: Swarm, event: SwarmEvent, state: EngineState) -> anyhow::Result<()> {
+    if let SwarmEvent::Init = event {
+        let Some(rx) = state.rx.lock().take() else {
+            // 引擎重启:通道还在上一轮的控制循环里,那一轮已经随旧 swarm 结束,这里拿不到就不管了
+            return Ok(());
+        };
+        tokio::task::spawn_local(control_loop(swarm, state, rx));
+    }
+    Ok(())
+}
+
+/// 每个号的事件:上线、掉线、连不上
+async fn handle_bot(bot: Client, event: Event, settings: BotSettings) -> anyhow::Result<()> {
+    let shared = &settings.shared;
+    let name = &settings.name;
+    match event {
+        Event::Login => {
+            shared.view_mut(name, |v| {
+                v.status = Status::Online;
+                v.status_text.clear();
+            });
+        }
+        Event::Disconnect(reason) => {
+            let reason = reason.map(|r| r.to_string()).unwrap_or_else(|| "连接断开".into());
+            let reconnect = bot.get_component::<AutoReconnectDelay>().map(|d| d.delay);
+            shared.log(name, "warn", format!("掉线:{reason}"));
+            shared.view_mut(name, |v| match reconnect {
+                Some(d) => {
+                    v.status = Status::Reconnecting;
+                    v.status_text = format!("{} 秒后重连 · {reason}", d.as_secs());
+                }
+                None => {
+                    v.status = Status::Offline;
+                    v.status_text = reason;
+                }
+            });
+            if reconnect.is_some() {
+                // 下一次换个随机延迟
+                let delay = random_delay(&shared_cfg_range(&bot));
+                bot.ecs.write().entity_mut(bot.entity).insert(AutoReconnectDelay::new(delay));
+            }
+        }
+        Event::ConnectionFailed(e) => {
+            shared.log(name, "warn", format!("连不上服务器:{e}"));
+            shared.view_mut(name, |v| {
+                v.status = Status::Reconnecting;
+                v.status_text = format!("连不上服务器:{e}");
+            });
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// 重连延迟区间存在 ECS 资源里(引擎控制循环更新)
+#[derive(Clone, Resource)]
+struct ReconnectRange(u32, u32);
+
+fn shared_cfg_range(bot: &Client) -> (u32, u32) {
+    bot.ecs.read().get_resource::<ReconnectRange>().map(|r| (r.0, r.1)).unwrap_or((10, 30))
+}
+
+fn random_delay(range: &(u32, u32)) -> Duration {
+    let (lo, hi) = (range.0.min(range.1), range.0.max(range.1).max(1));
+    Duration::from_secs(rand::rng().random_range(lo..=hi) as u64)
+}
+
+async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceiver<Cmd>) {
+    let mut clients: HashMap<String, Client> = HashMap::new();
+    // 每个号的配置,改设置时原地替换,运行中的号当场生效
+    let mut account_cfgs: HashMap<String, Arc<RwLock<AccountConfig>>> = HashMap::new();
+    let mut wanted: HashSet<String> = HashSet::new();
+    let mut tick = tokio::time::interval(Duration::from_millis(500));
+    let mut last_save = Instant::now();
+    sync_config(&swarm, &state, &mut account_cfgs);
+
+    if state.config.read().auto_start {
+        start_all_enabled(&swarm, &state, &account_cfgs, &mut clients, &mut wanted).await;
+    }
+
+    loop {
+        tokio::select! {
+            cmd = rx.recv() => {
+                let Some(cmd) = cmd else { break };
+                match cmd {
+                    Cmd::SetConfig(cfg) => {
+                        let server_changed = cfg.server != state.config.read().server;
+                        *state.config.write() = cfg;
+                        sync_config(&swarm, &state, &mut account_cfgs);
+                        if server_changed {
+                            let server = state.config.read().server.clone();
+                            match azalea::protocol::address::ResolvableAddr::resolve(server.as_str()).await {
+                                Ok(addr) => *swarm.address.write() = addr,
+                                Err(e) => warn!("新服务器地址解析失败: {e}"),
+                            }
+                        }
+                    }
+                    Cmd::Start(name) => {
+                        start_one(&swarm, &state, &account_cfgs, &mut clients, &name).await;
+                        wanted.insert(name.to_lowercase());
+                    }
+                    Cmd::Stop(name) => {
+                        stop_one(&state, &mut clients, &name, "已停止");
+                        wanted.remove(&name.to_lowercase());
+                    }
+                    Cmd::StartAll => start_all_enabled(&swarm, &state, &account_cfgs, &mut clients, &mut wanted).await,
+                    Cmd::StopAll => {
+                        let names: Vec<String> = clients.keys().cloned().collect();
+                        for name in names {
+                            stop_one(&state, &mut clients, &name, "已停止");
+                        }
+                        wanted.clear();
+                    }
+                    Cmd::Chat(name, text) => {
+                        if let Some(c) = clients.get(&name.to_lowercase()) {
+                            c.chat(text.clone());
+                            state.shared.log(&name, "info", format!("你发送了:{text}"));
+                        }
+                    }
+                    Cmd::Drop(name, slot) => {
+                        if let Some(c) = clients.get(&name.to_lowercase()) {
+                            c.ecs.write().trigger(ContainerClickEvent {
+                                entity: c.entity,
+                                window_id: 0,
+                                operation: ClickOperation::Throw(ThrowClick::All { slot: slot as u16 }),
+                            });
+                        }
+                    }
+                    Cmd::Select(name, slot) => {
+                        if let Some(c) = clients.get(&name.to_lowercase()) {
+                            c.ecs.write().trigger(SetSelectedHotbarSlotEvent { entity: c.entity, slot: slot.min(8) });
+                        }
+                    }
+                    Cmd::Shutdown => {
+                        let names: Vec<String> = clients.keys().cloned().collect();
+                        for name in names {
+                            stop_one(&state, &mut clients, &name, "已退出");
+                        }
+                        save_stats(&state.data_dir, &state.shared.stats.lock());
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                        swarm.exit();
+                        return;
+                    }
+                }
+            }
+            _ = tick.tick() => {
+                // ECS 里要求下线的(血太少保命)
+                let requests: Vec<(String, String)> = std::mem::take(&mut *state.shared.stop_requests.lock());
+                for (name, reason) in requests {
+                    state.shared.log(&name, "warn", reason.clone());
+                    stop_one(&state, &mut clients, &name, &reason);
+                    wanted.remove(&name.to_lowercase());
+                }
+                if last_save.elapsed() > Duration::from_secs(60) {
+                    last_save = Instant::now();
+                    save_stats(&state.data_dir, &state.shared.stats.lock());
+                }
+            }
+        }
+    }
+}
+
+/// 启用的号依次上线,每个之间隔几秒(一起冲上去容易被服务器当成攻击)
+async fn start_all_enabled(
+    swarm: &Swarm,
+    state: &EngineState,
+    account_cfgs: &HashMap<String, Arc<RwLock<AccountConfig>>>,
+    clients: &mut HashMap<String, Client>,
+    wanted: &mut HashSet<String>,
+) {
+    let names: Vec<String> = state.config.read().accounts.iter().filter(|a| a.enabled).map(|a| a.name.clone()).collect();
+    let stagger = Duration::from_secs(state.config.read().stagger_secs as u64);
+    let mut first = true;
+    for name in &names {
+        if clients.get(&name.to_lowercase()).is_some_and(|c| c.logged_in()) {
+            continue;
+        }
+        if !first {
+            tokio::time::sleep(stagger).await;
+        }
+        first = false;
+        start_one(swarm, state, account_cfgs, clients, name).await;
+        wanted.insert(name.to_lowercase());
+    }
+}
+
+/// 新配置同步进 ECS:每个号的设置原地替换、密码表、重连区间
+fn sync_config(swarm: &Swarm, state: &EngineState, account_cfgs: &mut HashMap<String, Arc<RwLock<AccountConfig>>>) {
+    let cfg = state.config.read();
+    {
+        let mut passwords = state.passwords.0.write();
+        passwords.clear();
+        for a in &cfg.accounts {
+            passwords.insert(a.name.to_lowercase(), a.password.clone());
+        }
+    }
+    for a in &cfg.accounts {
+        let key = a.name.to_lowercase();
+        match account_cfgs.get(&key) {
+            Some(existing) => *existing.write() = a.clone(),
+            None => {
+                account_cfgs.insert(key, Arc::new(RwLock::new(a.clone())));
+            }
+        }
+        state.shared.view_mut(&a.name, |v| v.name = a.name.clone());
+    }
+    // 删掉的号从界面列表里去掉
+    let keep: HashSet<String> = cfg.accounts.iter().map(|a| a.name.to_lowercase()).collect();
+    state.shared.views.write().retain(|k, _| keep.contains(k));
+    swarm.ecs.write().insert_resource(ReconnectRange(cfg.reconnect_min_secs, cfg.reconnect_max_secs));
+}
+
+async fn start_one(
+    swarm: &Swarm,
+    state: &EngineState,
+    account_cfgs: &HashMap<String, Arc<RwLock<AccountConfig>>>,
+    clients: &mut HashMap<String, Client>,
+    name: &str,
+) {
+    let key = name.to_lowercase();
+    let Some(cfg) = account_cfgs.get(&key).cloned() else {
+        warn!("没有这个号的配置: {name}");
+        return;
+    };
+    let real_name = cfg.read().name.clone();
+    if clients.get(&key).is_some_and(|c| c.logged_in()) {
+        return;
+    }
+    state.shared.view_mut(&real_name, |v| {
+        v.status = Status::Connecting;
+        v.status_text = "正在连接".into();
+    });
+    state.shared.log(&real_name, "info", "开始连接服务器");
+    let settings = BotSettings { name: real_name.clone(), cfg, shared: state.shared.clone() };
+    let client = swarm.add(&Account::offline(&real_name), settings).await;
+    let range = (state.config.read().reconnect_min_secs, state.config.read().reconnect_max_secs);
+    client.ecs.write().entity_mut(client.entity).insert(AutoReconnectDelay::new(random_delay(&range)));
+    clients.insert(key, client);
+}
+
+fn stop_one(state: &EngineState, clients: &mut HashMap<String, Client>, name: &str, reason: &str) {
+    let key = name.to_lowercase();
+    let Some(client) = clients.get(&key) else { return };
+    {
+        let mut ecs = client.ecs.write();
+        if let Ok(mut e) = ecs.get_entity_mut(client.entity) {
+            e.remove::<AutoReconnectDelay>();
+            e.remove::<InternalReconnectAfter>();
+        }
+    }
+    client.disconnect();
+    let display = state.config.read().accounts.iter().find(|a| a.name.eq_ignore_ascii_case(name)).map(|a| a.name.clone()).unwrap_or(name.to_owned());
+    state.shared.view_mut(&display, |v| {
+        v.status = Status::Offline;
+        v.status_text = reason.to_owned();
+        v.activity.clear();
+    });
+}
+
+fn stats_path(dir: &std::path::Path) -> PathBuf {
+    dir.join("stats.json")
+}
+
+fn load_stats(dir: &std::path::Path) -> BTreeMap<String, AccountStats> {
+    std::fs::read_to_string(stats_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn save_stats(dir: &std::path::Path, stats: &BTreeMap<String, AccountStats>) {
+    let Ok(json) = serde_json::to_string_pretty(stats) else { return };
+    let _ = std::fs::create_dir_all(dir);
+    let tmp = stats_path(dir).with_extension("json.tmp");
+    if std::fs::write(&tmp, json).is_ok() {
+        let _ = std::fs::rename(&tmp, stats_path(dir));
+    }
+}

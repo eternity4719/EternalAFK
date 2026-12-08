@@ -9,3 +9,5 @@ opt-level = 2
 [patch.crates-io]
 # 改过的 azalea-protocol:NetSqueeze 解压、按钮点击包的 NBT 长度前缀。改动都标了「永恒挂机改动」
 azalea-protocol = { path = "vendor/azalea-protocol" }
+# 改过的 azalea-client:攻击后减速只在疾跑时做(和原版一致,不然挨打时 Grim 报移动模拟对不上)
+azalea-client = { path = "vendor/azalea-client" }

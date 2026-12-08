@@ -1,0 +1,242 @@
+//! 配置:全局设置 + 每个账号一份。界面改完整份写回 JSON,引擎拿到新配置当场生效(不用重启账号)。
+
+use serde::{Deserialize, Serialize};
+
+/// 默认服务器:永恒世界
+pub const DEFAULT_SERVER: &str = "1.mcyyy.com";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppConfig {
+    /// 服务器地址,可带端口
+    pub server: String,
+    pub accounts: Vec<AccountConfig>,
+    /// 掉线后等多久重连(秒,在这个区间里随机取),避开服务器重启那一阵别一窝蜂冲上去
+    pub reconnect_min_secs: u32,
+    pub reconnect_max_secs: u32,
+    /// 多个号一起启动时,每个号之间隔几秒
+    pub stagger_secs: u32,
+    /// 打开程序就把启用的号全部上线
+    pub auto_start: bool,
+    /// 开机自动打开程序
+    pub launch_at_login: bool,
+    /// 关窗口时缩到托盘继续挂机,而不是退出
+    pub close_to_tray: bool,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            server: DEFAULT_SERVER.to_owned(),
+            accounts: Vec::new(),
+            reconnect_min_secs: 10,
+            reconnect_max_secs: 30,
+            stagger_secs: 5,
+            auto_start: false,
+            launch_at_login: false,
+            close_to_tray: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccountConfig {
+    /// 游戏名(离线服的名字就是账号)
+    pub name: String,
+    /// AuthMe 密码。落盘时由界面层加密,内核拿到的是明文
+    pub password: String,
+    /// 参与"全部启动"
+    pub enabled: bool,
+    pub mode: Mode,
+    pub combat: CombatConfig,
+    pub fishing: FishingConfig,
+    pub survival: SurvivalConfig,
+    pub automation: AutomationConfig,
+}
+
+impl Default for AccountConfig {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            password: String::new(),
+            enabled: true,
+            mode: Mode::Farm,
+            combat: CombatConfig::default(),
+            fishing: FishingConfig::default(),
+            survival: SurvivalConfig::default(),
+            automation: AutomationConfig::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    /// 只挂着不动
+    Idle,
+    /// 站桩刷怪
+    Farm,
+    /// 自动钓鱼
+    Fish,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetSort {
+    /// 离准星最近(转头幅度最小)
+    Angle,
+    Nearest,
+    LowestHealth,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CombatConfig {
+    /// 攻击距离(格,眼睛沿视线到怪的碰撞箱)。原版上限是 3,但怪在动,服务器那边看到的位置差一点,
+    /// 实测按 3 打 Grim 会报 3.03~3.07 的 Reach,所以默认 2.8、最多 2.9
+    pub range: f64,
+    /// 只打这些怪(实体 id,如 zombie、minecraft:skeleton),空 = 所有敌对生物
+    pub targets: Vec<String>,
+    /// 空列表时默认的敌对集合里带不带末影人(打它会被围攻)
+    pub include_enderman: bool,
+    /// 空列表时默认的敌对集合里带不带僵尸猪灵(猪灵塔要开)
+    pub include_zombified_piglin: bool,
+    pub ignore_named: bool,
+    pub ignore_tamed: bool,
+    pub ignore_baby: bool,
+    pub sort: TargetSort,
+    /// 两次出手之间隔几 tick。1 = 每 tick 一下(原版连点的上限,每下只打一只)
+    pub interval_ticks: u32,
+    /// 等攻击蓄力满了再打(1.9 以后的攻击冷却)。本服开着 1.8 攻击机制,没有冷却,默认关
+    pub wait_full_charge: bool,
+    /// 自动换上快捷栏里最好的武器
+    pub auto_weapon: bool,
+    /// 武器剩余耐久低于这个百分比就换下来,别打碎
+    pub weapon_keep_percent: u32,
+}
+
+impl Default for CombatConfig {
+    fn default() -> Self {
+        Self {
+            range: 2.8,
+            targets: Vec::new(),
+            include_enderman: false,
+            include_zombified_piglin: true,
+            ignore_named: true,
+            ignore_tamed: true,
+            ignore_baby: false,
+            sort: TargetSort::Angle,
+            interval_ticks: 1,
+            wait_full_charge: false,
+            auto_weapon: true,
+            weapon_keep_percent: 3,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FishingConfig {
+    /// 抛出去这么久还没咬钩就收回重抛(秒)
+    pub recast_secs: u32,
+    /// 鱼竿剩余耐久低于这个数就换另一根;带经验修补的照样换,换下来的放背包里慢慢修不了,所以留得少一点
+    pub rod_keep_durability: u32,
+    /// 固定朝向(度);不填就用进服时的朝向
+    pub yaw: Option<f32>,
+    pub pitch: Option<f32>,
+    /// 背包满了怎么办
+    pub when_full: FullAction,
+    /// when_full = drop_junk 时丢掉的东西(物品 id)
+    pub junk: Vec<String>,
+    /// when_full = command 时执行的指令
+    pub full_command: String,
+}
+
+impl Default for FishingConfig {
+    fn default() -> Self {
+        Self {
+            recast_secs: 45,
+            rod_keep_durability: 3,
+            yaw: None,
+            pitch: None,
+            when_full: FullAction::DropJunk,
+            junk: ["leather_boots", "rotten_flesh", "stick", "string", "bowl", "lily_pad", "tripwire_hook", "ink_sac", "bone", "leather"]
+                .map(String::from)
+                .to_vec(),
+            full_command: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FullAction {
+    /// 停下不钓了
+    Stop,
+    /// 丢掉垃圾接着钓
+    DropJunk,
+    /// 执行一条指令(比如服务器的出售指令)
+    Command,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SurvivalConfig {
+    pub auto_eat: bool,
+    /// 饱食度低于等于这个就吃
+    pub eat_food_below: u32,
+    /// 血量低于等于这个也吃(吃东西才能回血)
+    pub eat_health_below: f32,
+    /// 不吃的东西
+    pub food_blacklist: Vec<String>,
+    /// 血量低于这个就下线保命,0 = 不管
+    pub quit_health_below: f32,
+    /// 死了重生后执行的指令
+    pub respawn_commands: Vec<String>,
+}
+
+impl Default for SurvivalConfig {
+    fn default() -> Self {
+        Self {
+            auto_eat: true,
+            eat_food_below: 14,
+            eat_health_below: 10.0,
+            food_blacklist: ["rotten_flesh", "spider_eye", "poisonous_potato", "pufferfish", "suspicious_stew", "chorus_fruit"]
+                .map(String::from)
+                .to_vec(),
+            quit_health_below: 0.0,
+            respawn_commands: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutomationConfig {
+    /// 进服后执行的指令(比如 /home 刷怪点)
+    pub join_commands: Vec<String>,
+    /// 聊天里出现关键字就执行
+    pub keyword_rules: Vec<KeywordRule>,
+    /// 每隔几分钟执行一次
+    pub timed_rules: Vec<TimedRule>,
+    /// 刷怪模式下连续这么多秒没打到怪就执行 idle_command(0 = 不管)
+    pub idle_secs: u32,
+    pub idle_command: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeywordRule {
+    pub keyword: String,
+    pub commands: Vec<String>,
+    /// 触发后同一条规则多久内不再触发(秒)
+    pub cooldown_secs: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TimedRule {
+    pub every_minutes: u32,
+    pub commands: Vec<String>,
+}

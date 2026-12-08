@@ -1,0 +1,106 @@
+//! 物品相关的小工具:物品 id、耐久、食物、武器排名,以及玩家背包的格子编号。
+
+use azalea_inventory::{
+    ItemStack,
+    components::{CustomName, Damage, Enchantments, Food, MaxDamage},
+};
+
+/// 原版玩家背包菜单的格子编号
+pub const MAIN_START: usize = 9;
+pub const HOTBAR_START: usize = 36;
+pub const OFFHAND: usize = 45;
+pub const SLOT_COUNT: usize = 46;
+
+/// 物品 id,去掉 minecraft: 前缀;空格返回空串
+pub fn item_id(stack: &ItemStack) -> String {
+    if stack.is_empty() {
+        return String::new();
+    }
+    strip_ns(stack.kind().to_str()).to_owned()
+}
+
+pub fn strip_ns(id: &str) -> &str {
+    id.strip_prefix("minecraft:").unwrap_or(id)
+}
+
+/// (剩余耐久, 最大耐久),没有耐久的返回 None
+pub fn durability(stack: &ItemStack) -> Option<(i32, i32)> {
+    let data = stack.as_present()?;
+    let max = data.get_component::<MaxDamage>()?.amount;
+    if max <= 0 {
+        return None;
+    }
+    let damage = data.get_component::<Damage>().map(|d| d.amount).unwrap_or(0);
+    Some((max - damage, max))
+}
+
+pub fn custom_name(stack: &ItemStack) -> String {
+    stack
+        .as_present()
+        .and_then(|d| d.component_patch.get::<CustomName>().map(|n| n.name.to_string()))
+        .unwrap_or_default()
+}
+
+pub fn is_enchanted(stack: &ItemStack) -> bool {
+    stack
+        .as_present()
+        .and_then(|d| d.component_patch.get::<Enchantments>().map(|e| !e.levels.is_empty()))
+        .unwrap_or(false)
+}
+
+/// 能吃的东西:有食物组件、不在黑名单里
+pub fn is_food(stack: &ItemStack, blacklist: &[String]) -> bool {
+    let Some(data) = stack.as_present() else { return false };
+    if data.get_component::<Food>().is_none() {
+        return false;
+    }
+    let id = item_id(stack);
+    !blacklist.iter().any(|b| strip_ns(b) == id)
+}
+
+/// 食物的饱食度,挑最顶饱的吃
+pub fn food_value(stack: &ItemStack) -> i32 {
+    stack.as_present().and_then(|d| d.get_component::<Food>().map(|f| f.nutrition)).unwrap_or(0)
+}
+
+/// 武器排名:剑优先(本服 1.8 攻击机制每一下都能横扫),再到斧、三叉戟、锤;同类按材质。0 = 不是武器
+pub fn weapon_score(stack: &ItemStack) -> i32 {
+    let id = item_id(stack);
+    let kind = if id.ends_with("_sword") {
+        400
+    } else if id.ends_with("_axe") {
+        300
+    } else if id == "trident" {
+        250
+    } else if id == "mace" {
+        200
+    } else {
+        return 0;
+    };
+    let material = if id.starts_with("netherite") {
+        60
+    } else if id.starts_with("diamond") {
+        50
+    } else if id.starts_with("iron") {
+        40
+    } else if id.starts_with("copper") {
+        35
+    } else if id.starts_with("stone") {
+        30
+    } else if id.starts_with("golden") {
+        20
+    } else {
+        10
+    };
+    let enchant = if is_enchanted(stack) { 5 } else { 0 };
+    kind + material + enchant
+}
+
+pub fn is_rod(stack: &ItemStack) -> bool {
+    item_id(stack) == "fishing_rod"
+}
+
+/// 剩余耐久比例(没耐久的当满)
+pub fn durability_percent(stack: &ItemStack) -> u32 {
+    durability(stack).map(|(left, max)| (left.max(0) as u32) * 100 / max as u32).unwrap_or(100)
+}

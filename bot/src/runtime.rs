@@ -1,0 +1,114 @@
+//! 每个号在 ECS 里挂的组件:配置(界面改了当场生效)、刷怪/钓鱼/吃东西的运行状态。
+
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::Instant,
+};
+
+use azalea::{ecs::prelude::*, entity::metadata::Health, prelude::bevy_ecs};
+use parking_lot::RwLock;
+
+use crate::config::AccountConfig;
+
+/// 每个号的身份和配置,作为 swarm 的 per-bot state 插到实体上
+/// azalea 要求 per-bot state 能 Default(用不到,每个号都是引擎显式给的)
+#[derive(Component, Clone, Default)]
+pub struct BotSettings {
+    pub name: String,
+    pub cfg: Arc<RwLock<AccountConfig>>,
+    /// 事件处理函数只拿得到这个组件,共享数据也挂在这
+    pub shared: crate::state::Shared,
+}
+
+impl BotSettings {
+    pub fn cfg(&self) -> parking_lot::RwLockReadGuard<'_, AccountConfig> {
+        self.cfg.read()
+    }
+}
+
+/// 全局游戏刻计数(所有号同一个调度)
+#[derive(Resource, Default)]
+pub struct TickCount(pub u64);
+
+pub fn count_ticks(mut tick: ResMut<TickCount>) {
+    tick.0 += 1;
+}
+
+/// 刷怪的运行状态
+#[derive(Component, Default)]
+pub struct CombatState {
+    /// 上一次出手的游戏刻
+    pub last_attack: u64,
+    /// 每只怪上一次被我们打的游戏刻(受伤无敌时间 10 tick 内优先打别的;死了算我们的击杀)
+    pub hits: HashMap<Entity, (u64, String)>,
+    /// 最近一分钟的击杀时刻,算每分钟击杀
+    pub recent_kills: Vec<Instant>,
+    /// 上一次真打到怪的时间(连续没打到就执行回点指令)
+    pub last_hit_at: Option<Instant>,
+    pub idle_fired: bool,
+    /// 当前在打的怪(界面显示)
+    pub target_name: String,
+}
+
+/// 吃东西的运行状态
+#[derive(Component, Default)]
+pub struct EatState {
+    /// 开吃的时间,吃的时候刷怪钓鱼都停手
+    pub since: Option<Instant>,
+    /// 吃之前手上拿的格子,吃完换回去
+    pub prev_slot: Option<u8>,
+    pub last_try: Option<Instant>,
+}
+
+impl EatState {
+    pub fn busy(&self) -> bool {
+        self.since.is_some_and(|t| t.elapsed().as_millis() < 2600)
+    }
+}
+
+/// 背包里每种物品的数量,和上一刻比多出来的就是捡到的/钓到的
+#[derive(Component, Default)]
+pub struct InvWatch {
+    pub counts: HashMap<String, i32>,
+    pub ready: bool,
+    /// 这个时刻之前多出来的东西算钓鱼的渔获
+    pub catch_until: Option<Instant>,
+}
+
+/// 上线时间、给界面算速率用
+#[derive(Component)]
+pub struct Session {
+    pub since: Instant,
+    pub last_online_tick: Instant,
+    pub max_health: f32,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self { since: Instant::now(), last_online_tick: Instant::now(), max_health: 20.0 }
+    }
+}
+
+/// 界面卡片上的提示(饿了没吃的、没鱼竿了……),30 秒没再出现就消失
+#[derive(Component, Default)]
+pub struct Alerts {
+    pub items: Vec<(String, Instant)>,
+}
+
+impl Alerts {
+    pub fn push(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        self.items.retain(|(t, _)| *t != text);
+        self.items.push((text, Instant::now()));
+    }
+    pub fn current(&mut self) -> Vec<String> {
+        self.items.retain(|(_, at)| at.elapsed().as_secs() < 30);
+        self.items.iter().map(|(t, _)| t.clone()).collect()
+    }
+}
+
+/// 读本地玩家血量(没进服之前没有这个组件)
+pub fn health_of(h: Option<&Health>) -> f32 {
+    h.map(|h| h.0).unwrap_or(0.0)
+}

@@ -5,7 +5,13 @@ edition = "2024"
 publish = false
 
 [dependencies]
-azalea = "0.16.0"
+# 不要 packet-event(每个包都往事件通道里塞一份,用不上)、online-mode(只连离线服)、log(和自己的日志订阅冲突)
+azalea = { version = "0.16.0", default-features = false, features = ["serde"] }
+azalea-inventory = "0.16.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.9"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 tokio = { version = "1", features = ["full"] }
 anyhow = "1"
 parking_lot = "0.12"
