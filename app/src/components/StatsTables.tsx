@@ -1,8 +1,8 @@
 import { styled } from "@linaria/react";
 import type { AccountStats } from "../ipc";
 import { duration, num, sortedEntries, sumValues } from "../lib/format";
-import { entityName, iconIndex, itemName } from "../lib/items";
-import { ItemIcon } from "./ItemIcon";
+import { entityName, itemName } from "../lib/items";
+import { ItemIcon, MobIcon } from "./ItemIcon";
 import { Card, CardTitle, Empty, StatGrid } from "./ui";
 
 const Tables = styled.div`
@@ -92,11 +92,9 @@ function EntryList({ rec, kind }: { rec: Record<string, number> | undefined; kin
   return (
     <List>
       {entries.map(([id, n]) => {
-        // 怪物用对应的刷怪蛋当图标
-        const icon = kind === "mob" ? (iconIndex(`${id}_spawn_egg`) >= 0 ? `${id}_spawn_egg` : "") : id;
         return (
           <li key={id}>
-            {icon ? <ItemIcon id={icon} size={22} /> : <span />}
+            {kind === "mob" ? <MobIcon id={id} size={22} /> : <ItemIcon id={id} size={22} />}
             <span>{kind === "mob" ? entityName(id) : itemName(id)}</span>
             <b>{num(n)}</b>
             <span className="bar">

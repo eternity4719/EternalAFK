@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { ATLAS_CELL, ATLAS_COLS, ATLAS_ROWS, ATLAS_URL, iconIndex, itemName } from "../lib/items";
+import { ATLAS_CELL, ATLAS_COLS, ATLAS_ROWS, ATLAS_URL, HEADS, headIndexOf, iconIndex, itemName } from "../lib/items";
 
 const Icon = styled.i`
   display: inline-block;
@@ -8,26 +8,44 @@ const Icon = styled.i`
   vertical-align: middle;
 `;
 
-/** 物品图标:图集里按格位取;size 不是 32 的整数倍时浏览器会平滑缩放,列表里的小图标够用 */
-export function ItemIcon({ id, size = 32, title }: { id: string; size?: number; title?: string }) {
-  const i = iconIndex(id);
-  if (i < 0) {
-    return <Icon style={{ width: size, height: size }} title={title ?? itemName(id)} />;
+type Atlas = { url: string; cols: number; rows: number; cell: number };
+
+const ITEMS: Atlas = { url: ATLAS_URL, cols: ATLAS_COLS, rows: ATLAS_ROWS, cell: ATLAS_CELL };
+
+/** 从图集里按格位取一格;size 不是格子的整数倍时浏览器会平滑缩放,列表里的小图标够用 */
+function Sprite({ atlas, index, size, title }: { atlas: Atlas; index: number; size: number; title?: string }) {
+  if (index < 0) {
+    return <Icon style={{ width: size, height: size }} title={title} />;
   }
-  const scale = size / ATLAS_CELL;
-  const col = i % ATLAS_COLS;
-  const row = Math.floor(i / ATLAS_COLS);
+  const scale = size / atlas.cell;
+  const col = index % atlas.cols;
+  const row = Math.floor(index / atlas.cols);
   return (
     <Icon
       title={title}
       style={{
         width: size,
         height: size,
-        backgroundImage: `url(${ATLAS_URL})`,
-        backgroundSize: `${ATLAS_COLS * ATLAS_CELL * scale}px ${ATLAS_ROWS * ATLAS_CELL * scale}px`,
+        backgroundImage: `url(${atlas.url})`,
+        backgroundSize: `${atlas.cols * atlas.cell * scale}px ${atlas.rows * atlas.cell * scale}px`,
         backgroundPosition: `-${col * size}px -${row * size}px`,
         imageRendering: scale >= 1 ? "pixelated" : "auto",
       }}
     />
   );
+}
+
+/** 物品图标 */
+export function ItemIcon({ id, size = 32, title }: { id: string; size?: number; title?: string }) {
+  const i = iconIndex(id);
+  return <Sprite atlas={ITEMS} index={i} size={size} title={i < 0 ? (title ?? itemName(id)) : title} />;
+}
+
+/** 生物图标:有头像用头像(像物品栏里的僵尸头),没有的退回刷怪蛋 */
+export function MobIcon({ id, size = 32, title }: { id: string; size?: number; title?: string }) {
+  const head = headIndexOf(id);
+  if (head >= 0) {
+    return <Sprite atlas={HEADS} index={head} size={size} title={title} />;
+  }
+  return <ItemIcon id={`${id}_spawn_egg`} size={size} title={title} />;
 }
