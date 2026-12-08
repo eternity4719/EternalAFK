@@ -65,7 +65,8 @@ export function AboutPage({ info }: { info: AppInfo | undefined }) {
         <CardTitle>永恒世界服务器</CardTitle>
         <Text>
           <p>
-            永恒挂机是<b>永恒世界服务器</b>做的,默认连我们的服务器 <b>1.mcyyy.com</b>,服务器允许挂机刷怪和钓鱼。
+            永恒挂机由<b>永恒世界服务器</b>开发,不挑服务器,在「设置」里填上地址就能挂别的服务器。默认地址填的是我们的服务器{" "}
+            <b>1.mcyyy.com</b>,允许挂机刷怪和钓鱼,欢迎来玩。
           </p>
           <p>官网有服务器介绍、客户端下载、排行榜和一堆小工具。</p>
         </Text>
@@ -84,7 +85,7 @@ export function AboutPage({ info }: { info: AppInfo | undefined }) {
             · 先转头再出手,出手会挥手;吃东西、用物品的时候不打;<br />
             · 钓鱼看浮漂的咬钩信号收竿。
           </p>
-          <p>支持永恒世界服务器的省流压缩(NetSqueeze),挂机更省服务器带宽。</p>
+          <p>服务器装了省流压缩(NetSqueeze)的话会自动用上,挂机更省服务器带宽。</p>
         </Text>
       </Card>
       <Card>
