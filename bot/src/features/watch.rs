@@ -36,6 +36,11 @@ pub fn watch_inventory(
         if !inv.carried.is_empty() {
             *counts.entry(items::item_id(&inv.carried)).or_default() += inv.carried.count();
         }
+        // 背包整个是空的:多半是进服、重生时服务器还没把背包同步过来,别拿它当基准,
+        // 不然同步回来那一下整背包都算成"捡到的"(实测重连几次,捡到的橙色陶瓦虚高到渔获的十倍)
+        if counts.is_empty() {
+            continue;
+        }
 
         if watch.ready {
             let catching = watch.catch_until.is_some_and(|t| Instant::now() < t);

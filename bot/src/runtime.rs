@@ -91,11 +91,13 @@ pub struct Session {
     pub since: Instant,
     pub last_online_tick: Instant,
     pub max_health: f32,
+    /// 这次上线时的累计渔获,算"每小时渔获"用
+    pub catches_base: Option<u64>,
 }
 
 impl Default for Session {
     fn default() -> Self {
-        Self { since: Instant::now(), last_online_tick: Instant::now(), max_health: 20.0 }
+        Self { since: Instant::now(), last_online_tick: Instant::now(), max_health: 20.0, catches_base: None }
     }
 }
 

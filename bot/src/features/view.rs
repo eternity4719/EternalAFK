@@ -138,8 +138,10 @@ pub fn snapshot(
             v.attacks = attacks;
             v.catches = catches;
             v.kills_per_min = combat.recent_kills.len() as f32;
+            // 这次上线以来的渔获 ÷ 在线时长,刚上线不到一分钟不算(数太飘)
+            let base = *session.catches_base.get_or_insert(catches);
             let hours = session.since.elapsed().as_secs_f32() / 3600.0;
-            v.catches_per_hour = if hours > 0.02 { fish.casts.min(catches) as f32 / hours } else { 0.0 };
+            v.catches_per_hour = if hours > 1.0 / 60.0 { catches.saturating_sub(base) as f32 / hours } else { 0.0 };
             if !in_game {
                 return;
             }

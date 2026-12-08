@@ -17,7 +17,7 @@ use azalea::{
 
 use crate::{
     config::Mode,
-    runtime::{BotSettings, CombatState, Session, TickCount},
+    runtime::{BotSettings, CombatState, InvWatch, Session, TickCount},
     state::Shared,
 };
 
@@ -75,14 +75,16 @@ pub fn on_death(mut events: MessageReader<DeathEvent>, mut bots: Query<(&BotSett
 
 /// 刚进游戏(每次重连都算一次)
 pub fn on_join(
-    mut bots: Query<(&BotSettings, &mut AutoState, &mut CombatState, &mut Session), (With<LocalEntity>, Added<InGameState>)>,
+    mut bots: Query<(&BotSettings, &mut AutoState, &mut CombatState, &mut Session, &mut InvWatch), (With<LocalEntity>, Added<InGameState>)>,
     shared: Res<Shared>,
 ) {
-    for (settings, mut auto, mut combat, mut session) in &mut bots {
+    for (settings, mut auto, mut combat, mut session, mut watch) in &mut bots {
         auto.joined_at = Some(Instant::now());
         auto.join_done = false;
         combat.last_hit_at = Some(Instant::now());
         *session = Session::default();
+        // 背包统计重新取基准:进服时服务器把整个背包发过来,那不是"捡到的"
+        watch.ready = false;
         shared.log(&settings.name, "info", "已进入游戏");
     }
 }
