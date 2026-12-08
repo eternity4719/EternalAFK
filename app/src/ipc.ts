@@ -15,6 +15,9 @@ export interface CombatConfig {
   ignore_baby: boolean;
   sort: TargetSort;
   interval_ticks: number;
+  /** 追着怪打(以上线时站的位置为中心) */
+  chase: boolean;
+  chase_radius: number;
   auto_weapon: boolean;
   weapon_keep_percent: number;
 }

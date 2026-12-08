@@ -114,6 +114,11 @@ pub struct CombatConfig {
     pub sort: TargetSort,
     /// 两次出手之间隔几 tick。1 = 每 tick 一下(原版连点的上限,每下只打一只)
     pub interval_ticks: u32,
+    /// 追着怪打:攻击距离里没怪时,走到中心点(上线时站的位置)半径内最近的怪旁边去打,没怪了走回中心。
+    /// 默认关(刷怪塔站桩用不着)
+    pub chase: bool,
+    /// 追怪的半径(格,从中心点算)
+    pub chase_radius: f64,
     /// 自动换上快捷栏里最好的武器
     pub auto_weapon: bool,
     /// 武器剩余耐久低于这个百分比就换下来,别打碎
@@ -130,6 +135,8 @@ impl Default for CombatConfig {
             ignore_baby: false,
             sort: TargetSort::Angle,
             interval_ticks: 1,
+            chase: false,
+            chase_radius: 16.0,
             auto_weapon: true,
             weapon_keep_percent: 3,
         }

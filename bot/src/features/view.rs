@@ -124,6 +124,8 @@ pub fn snapshot(
         } else {
             match cfg.mode {
                 Mode::Idle => "挂机中".into(),
+                Mode::Farm if combat.chasing && combat.chase_back => "附近没怪,走回中心".into(),
+                Mode::Farm if combat.chasing => "追着怪走".into(),
                 Mode::Farm if combat.target_name.is_empty() => "等怪过来".into(),
                 Mode::Farm => format!("正在攻击 {}", combat.target_name),
                 Mode::Fish => fish.describe(),

@@ -120,6 +120,14 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
             <option value={10}>每秒 2 下</option>
           </Select>
         </Field>
+        <Field label="追着怪打" hint="够不着的怪走过去打,没怪了走回原地(上线时站的位置)。竞技场、副本这类怪满场跑的用;刷怪塔站桩别开">
+          <Switch checked={combat.chase} onChange={(v) => setCombat({ chase: v })} />
+        </Field>
+        {combat.chase && (
+          <Field label="追多远(格)" hint="从原地算,超出这个范围的怪不追;被传送了(进副本、回家、死了重生)以新位置为原地">
+            <NumberInput value={combat.chase_radius} min={2} max={96} onChange={(v) => setCombat({ chase_radius: v })} />
+          </Field>
+        )}
         <Field label="打哪些生物" hint="默认所有敌对生物加僵尸猪灵;中立的、动物、玩家要打自己勾" wide>
           <MobPickerField value={combat.mobs} onChange={(v) => setCombat({ mobs: v })} />
         </Field>

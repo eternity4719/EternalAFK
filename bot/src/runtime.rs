@@ -59,6 +59,15 @@ pub struct CombatState {
     pub charge_since: u64,
     /// 上一 tick 手上拿的物品种类
     pub held_kind: String,
+    /// 追怪模式的中心点(世界, 位置):上线时站的地方;换了世界、被传送了就以新位置为中心
+    pub anchor: Option<(String, azalea::Vec3)>,
+    /// 追怪:正在寻路;上一次下寻路指令的 tick 和目标点(目标没怎么动就不重下)
+    pub chasing: bool,
+    pub chase_goal: Option<(u64, azalea::Vec3)>,
+    /// 半径里没怪,正走回中心
+    pub chase_back: bool,
+    /// 上一 tick 的位置:一 tick 跳了好几格就是被传送了(进副本、/home、死了重生),追怪的中心点跟着换
+    pub last_pos: Option<azalea::Vec3>,
 }
 
 impl CombatState {

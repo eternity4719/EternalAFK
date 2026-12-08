@@ -30,6 +30,7 @@ use azalea::{
     protocol::packets::game::ClientboundGamePacket,
     world::WorldName,
 };
+use azalea::pathfinder::{GotoEvent, PathfinderOpts, StopPathfindingEvent, goals::RadiusGoal};
 use azalea::{
     core::{attribute_modifier_operation::AttributeModifierOperation, entity_id::MinecraftEntityId},
     registry::builtin::Attribute,
@@ -89,19 +90,26 @@ pub fn combat_tick(
         (Without<LocalEntity>, Without<Dead>),
     >,
     mut attacks: MessageWriter<AttackEvent>,
+    mut gotos: MessageWriter<GotoEvent>,
+    mut stops: MessageWriter<StopPathfindingEvent>,
     shared: Res<Shared>,
 ) {
     for (bot, settings, pos, dims, mut look, world_name, world, inv, mut state, eat, index) in &mut bots {
+        // 一 tick 跳了 8 格以上 = 被传送了,追怪的中心点作废,下面按新位置重定
+        if state.last_pos.is_some_and(|p| p.distance_to(**pos) > 8.0) {
+            state.anchor = None;
+            stop_chase(bot, &mut state, true, &mut stops);
+        }
+        state.last_pos = Some(**pos);
         let cfg = settings.cfg();
         if cfg.mode != Mode::Farm {
             state.target_name.clear();
+            stop_chase(bot, &mut state, false, &mut stops);
             continue;
         }
         let combat = &cfg.combat;
         if eat.active() {
-            continue;
-        }
-        if tick.0.saturating_sub(state.last_attack) < combat.interval_ticks.max(1) as u64 {
+            stop_chase(bot, &mut state, true, &mut stops);
             continue;
         }
         // 等蓄力满再打:有攻击冷却的服务器上没蓄满伤害很低;1.8 攻击手感的服务器蓄满只要 1 tick,不影响出手
@@ -110,14 +118,23 @@ pub fn combat_tick(
             state.held_kind = held;
             state.charge_since = tick.0;
         }
-        if !state.charged(tick.0) {
-            continue;
-        }
+        let can_swing = tick.0.saturating_sub(state.last_attack) >= combat.interval_ticks.max(1) as u64 && state.charged(tick.0);
 
         let eye = pos.up(dims.eye_height as f64);
         // 上限 2.9:按 3 格打,怪在动,Grim 看到的距离会多出几厘米,报 Reach
         let range = combat.range.clamp(0.5, 2.9);
         let chunks = &world.shared.read().chunks;
+
+        // 追怪的中心点:没有(刚上线、刚被传送)或者换了世界,就以现在的位置为中心
+        let radius = combat.chase_radius.clamp(2.0, 96.0);
+        let world_key = world_name.to_string();
+        if combat.chase && state.anchor.as_ref().is_none_or(|(w, _)| *w != world_key) {
+            state.anchor = Some((world_key, **pos));
+        }
+        let anchor = state.anchor.as_ref().map(|(_, p)| *p).filter(|_| combat.chase);
+        // 追怪用:中心点半径内离我们最近的怪(脚下的位置, 距离),和攻击距离里有没有怪
+        let mut nearest: Option<(Vec3, f64)> = None;
+        let mut any_in_reach = false;
 
         let mut best: Option<(Entity, Vec3, f64, String)> = None;
         for (mob, kind, physics, mob_world, name, health, tame, babies) in &mobs {
@@ -147,9 +164,17 @@ pub fn combat_tick(
 
             let bbox = physics.bounding_box;
             let aim = bbox.get_center();
+            if let Some(center) = anchor {
+                let feet = Vec3::new(aim.x, bbox.min.y, aim.z);
+                let d = feet.distance_to(**pos);
+                if feet.distance_to(center) <= radius && nearest.is_none_or(|(_, n)| d < n) {
+                    nearest = Some((feet, d));
+                }
+            }
             // 沿视线到碰撞箱的距离(眼睛在箱子里算 0)
             let Some(reach) = reach_along(&bbox, eye, aim) else { continue };
-            if reach > range + 1.5 {
+            any_in_reach |= reach <= range;
+            if !can_swing || reach > range + 1.5 {
                 continue;
             }
             // 正在远离的怪(刚挨了一剑被击退、或者走开)服务器那边比我们看到的还远一两 tick 的路,
@@ -187,8 +212,16 @@ pub fn combat_tick(
             }
         }
 
+        // 追怪:够得着就站住打,够不着就走过去,半径里没怪了走回中心
+        if chase_step(bot, &mut state, **pos, anchor, nearest, any_in_reach, tick.0, &mut gotos, &mut stops) {
+            // 刚喊停,这一 tick 还在走:先别转头出手(边走边转头,服务器那边算的移动会对不上)
+            continue;
+        }
+
         let Some((target, aim, _, id)) = best else {
-            state.target_name.clear();
+            if !state.chasing {
+                state.target_name.clear();
+            }
             continue;
         };
 
@@ -239,6 +272,60 @@ pub fn count_kills(
         state.recent_kills.push(Instant::now());
         shared.stats_mut(&settings.name, |s| s.add_kill(&kind));
     }
+}
+
+/// 追怪的一步:攻击距离里有怪就站住打,没有就走到中心点半径内最近的怪旁边,半径里没怪了走回中心。
+/// 走路交给 azalea 的寻路(不挖方块),转头只在出手时转,走路时的朝向归寻路管。
+/// 返回 true 表示这一 tick 刚喊停,脚下还在走,这一 tick 先别转头出手
+#[allow(clippy::too_many_arguments)]
+fn chase_step(
+    bot: Entity,
+    state: &mut CombatState,
+    pos: Vec3,
+    anchor: Option<Vec3>,
+    nearest: Option<(Vec3, f64)>,
+    any_in_reach: bool,
+    now: u64,
+    gotos: &mut MessageWriter<GotoEvent>,
+    stops: &mut MessageWriter<StopPathfindingEvent>,
+) -> bool {
+    let Some(center) = anchor else {
+        // 没开追怪(或者刚关掉):还在走就停下
+        stop_chase(bot, state, false, stops);
+        return false;
+    };
+    if any_in_reach {
+        let was_walking = state.chasing;
+        stop_chase(bot, state, true, stops);
+        return was_walking;
+    }
+    let (goal, near) = match nearest {
+        Some((p, _)) => (p, 1.5),
+        None if pos.distance_to(center) > 1.5 => (center, 1.0),
+        None => {
+            stop_chase(bot, state, false, stops);
+            return false;
+        }
+    };
+    // 寻路要算一会儿:目标没走开一格、或者刚下过指令不到半秒,就不重下
+    let stale = state.chase_goal.is_none_or(|(t, g)| g.distance_to(goal) >= 1.0 && now.saturating_sub(t) >= 10);
+    if stale {
+        gotos.write(GotoEvent::new(bot, RadiusGoal::new(goal, near), PathfinderOpts::new().allow_mining(false)));
+        state.chase_goal = Some((now, goal));
+    }
+    state.chasing = true;
+    state.chase_back = nearest.is_none();
+    false
+}
+
+/// 停下寻路。force = 马上停(要转头出手);否则走完当前这一步再停
+pub fn stop_chase(bot: Entity, state: &mut CombatState, force: bool, stops: &mut MessageWriter<StopPathfindingEvent>) {
+    if !state.chasing {
+        return;
+    }
+    stops.write(StopPathfindingEvent { entity: bot, force });
+    state.chasing = false;
+    state.chase_goal = None;
 }
 
 /// 记下服务器发来的攻击速度。azalea 收到属性包什么都不做,它自带的蓄力一直按默认的 4 算,不能用
