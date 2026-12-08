@@ -1,0 +1,14 @@
+[package]
+name = "eternity-bot"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+azalea = "0.16.0"
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+parking_lot = "0.12"
+simdnbt = "*"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
