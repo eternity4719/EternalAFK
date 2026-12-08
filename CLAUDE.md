@@ -1,4 +1,4 @@
-# 永恒挂机(EternityAFK)
+# 永恒挂机(EternalAFK)
 
 永恒世界服务器出品的免费开源挂机端(GPL-3.0):多账号刷怪、钓鱼,Tauri 桌面程序,单个 exe。
 2026-12-08 起做,起因是服务器玩家做的「158刷怪端」(同样基于 Azalea,伪装成真人客户端)从免费改收费。
@@ -6,7 +6,7 @@
 ## 常用命令
 
 ```
-cargo build -p eternity-bot                    # 内核 + 命令行测试程序(target/debug/eternity-bot.exe)
+cargo build -p eternal-bot                    # 内核 + 命令行测试程序(target/debug/eternal-bot.exe)
 cd app && npx tauri build --no-bundle          # 桌面程序发布版(target/release/永恒挂机.exe,不出安装包)
 cd app && npx tsc --noEmit                     # 界面类型检查
 python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品图集和中文名(见脚本头注释)

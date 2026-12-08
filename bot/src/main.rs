@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use eternity_bot::{
+use eternal_bot::{
     config::{AccountConfig, AppConfig, Mode},
     engine::{Cmd, Engine},
 };
@@ -32,7 +32,7 @@ fn main() {
     let secs: u64 = std::env::var("AFK_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
 
     let config = AppConfig { server, accounts, stagger_secs: 3, ..Default::default() };
-    let engine = Engine::start(config, std::env::temp_dir().join("eternity-afk-dev"));
+    let engine = Engine::start(config, std::env::temp_dir().join("eternal-afk-dev"));
     std::thread::sleep(Duration::from_secs(1));
     engine.send(Cmd::StartAll);
 

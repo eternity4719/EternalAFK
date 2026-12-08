@@ -8,7 +8,7 @@ mod webview2;
 use std::time::Duration;
 
 use commands::AppState;
-use eternity_bot::engine::{Cmd, Engine};
+use eternal_bot::engine::{Cmd, Engine};
 // AppState 的配置锁(界面线程和托盘回调都会读)
 use parking_lot::Mutex;
 use tauri::{

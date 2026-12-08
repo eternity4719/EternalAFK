@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use eternity_bot::{
+use eternal_bot::{
     config::AppConfig,
     engine::{Cmd, Engine},
     state::{AccountStats, BotView, LogLine, MapView},

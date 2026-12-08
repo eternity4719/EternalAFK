@@ -1817,11 +1817,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "eternity-afk"
+name = "eternal-afk"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "eternity-bot",
+ "eternal-bot",
  "parking_lot",
  "serde",
  "serde_json",
@@ -1837,7 +1837,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "eternity-bot"
+name = "eternal-bot"
 version = "0.1.0"
 dependencies = [
  "anyhow",

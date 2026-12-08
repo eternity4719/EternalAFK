@@ -1,14 +1,14 @@
 //! 数据放哪、配置怎么存。
 //!
 //! 便携优先:exe 旁边的「永恒挂机数据」文件夹,整个目录拷到别的电脑照样用;
-//! exe 放在写不进去的地方(Program Files 之类)就退到 %APPDATA%\EternityAFK。
+//! exe 放在写不进去的地方(Program Files 之类)就退到 %APPDATA%\EternalAFK。
 //! 密码用 Windows 的 DPAPI 加密后落盘,只有这台电脑的这个 Windows 用户解得开;
 //! 拷到别的电脑上解不开的,密码当空的,界面会提示重新填。
 
 use std::path::{Path, PathBuf};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use eternity_bot::config::AppConfig;
+use eternal_bot::config::AppConfig;
 
 const PORTABLE_DIR: &str = "永恒挂机数据";
 const CONFIG_FILE: &str = "config.json";
@@ -21,7 +21,7 @@ pub fn data_dir() -> PathBuf {
         return dir;
     }
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("EternityAFK");
+    let dir = base.join("EternalAFK");
     let _ = std::fs::create_dir_all(&dir);
     dir
 }

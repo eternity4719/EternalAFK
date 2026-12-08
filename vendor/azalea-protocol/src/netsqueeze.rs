@@ -1,6 +1,6 @@
 //! 永恒挂机改动:NetSqueeze 下行流式压缩(永恒世界服务器的省流插件,协议见 github.com/eternity4719/NetSqueeze)。
 //!
-//! 客户端进配置阶段时发 `netsqueeze:hello_v1`(不带数据,发包在 eternity-bot 里);服务器认得就先按原版格式发
+//! 客户端进配置阶段时发 `netsqueeze:hello_v1`(不带数据,发包在 eternal-bot 里);服务器认得就先按原版格式发
 //! `netsqueeze:enable`,之后发来的字节全是新格式:`varint 帧长 + deflate 输出`,整条连接共用一个 raw deflate 流
 //! (nowrap),每帧以 SYNC_FLUSH 结尾;解压后是一串 `varint 包长 + 包字节(包 id + 包体)`,不再有原版的压缩长度前缀。
 //! 上行不变。

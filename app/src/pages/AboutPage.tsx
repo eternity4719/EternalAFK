@@ -47,7 +47,7 @@ const Row = styled.div`
 `;
 
 export const SITE = "https://4.mcyyy.com";
-export const REPO = "https://github.com/eternity4719/EternityAFK";
+export const REPO = "https://github.com/eternity4719/EternalAFK";
 
 export function AboutPage({ info }: { info: AppInfo | undefined }) {
   return (

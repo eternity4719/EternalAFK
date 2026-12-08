@@ -36,9 +36,10 @@ export function SettingsPage({ config, info, onChange }: { config: AppConfig; in
           <Input value={config.server} style={{ width: 200 }} onChange={(e) => set("server", e.target.value.trim())} />
         </Field>
         {config.server !== DEFAULT_SERVER && (
-          <Field label="恢复默认" hint="永恒世界服务器">
+          // 按钮上别直接写地址:写成「改回 1.mcyyy.com」像一个显示地址的标签,容易被当成看的点下去(2026-12-09 就这样被误切到正式服)
+          <Field label="恢复默认地址" hint={`改回永恒世界服务器 ${DEFAULT_SERVER}`}>
             <Button size="small" onClick={() => set("server", DEFAULT_SERVER)}>
-              改回 {DEFAULT_SERVER}
+              恢复默认
             </Button>
           </Field>
         )}

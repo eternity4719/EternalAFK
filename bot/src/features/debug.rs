@@ -1,5 +1,5 @@
 //! 排查用:每 5 秒把每个号身上和"能不能用物品、能不能动"有关的组件打一行(debug 级别,平时不输出)。
-//! 用法:环境变量 AFK_LOG=info,eternity_bot::features::debug=debug
+//! 用法:环境变量 AFK_LOG=info,eternal_bot::features::debug=debug
 
 use azalea::{
     ecs::prelude::*,

@@ -74,16 +74,18 @@ export default function App() {
   /** 改设置:界面立刻更新,停手 400ms 后落盘并发给引擎(引擎当场生效) */
   const update = useCallback(
     (next: AppConfig) => {
+      // 地址改了要说清楚改成了什么,别只弹一个「已保存」
+      const serverChanged = config !== undefined && next.server !== config.server;
       setConfig(next);
       window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => {
         api
           .saveConfig(next)
-          .then(() => flash("已保存"))
+          .then(() => flash(serverChanged ? `服务器地址已改成 ${next.server},下次上线的号生效` : "已保存"))
           .catch((e) => flash(String(e), true));
       }, 400);
     },
-    [flash],
+    [flash, config],
   );
 
   if (!config) return null;

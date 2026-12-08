@@ -42,7 +42,7 @@
 2. 先用正常客户端把号站到刷怪塔的出怪口 / 水边,对好方向,退出游戏;
 3. 回到永恒挂机点「上线」。
 
-配置、统计和日志存在 exe 旁边的「永恒挂机数据」文件夹(放在写不进去的位置时改存 `%APPDATA%\EternityAFK`)。
+配置、统计和日志存在 exe 旁边的「永恒挂机数据」文件夹(放在写不进去的位置时改存 `%APPDATA%\EternalAFK`)。
 密码用 Windows 的 DPAPI 加密,只有这台电脑的这个 Windows 用户解得开。
 
 需要 Windows 10/11 和 WebView2 运行时(Win11 自带,Win10 绝大多数已经有;没有的话程序会提示去哪下载)。
@@ -57,7 +57,7 @@ npm install
 npx tauri build --no-bundle   # 产物:target/release/永恒挂机.exe
 ```
 
-只编机器人内核和命令行测试程序:`cargo build -p eternity-bot`。
+只编机器人内核和命令行测试程序:`cargo build -p eternal-bot`。
 
 ## 目录
 

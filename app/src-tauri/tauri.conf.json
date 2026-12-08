@@ -3,7 +3,7 @@
   "productName": "永恒挂机",
   "mainBinaryName": "永恒挂机",
   "version": "0.1.0",
-  "identifier": "com.mcyyy.eternity-afk",
+  "identifier": "com.mcyyy.eternal-afk",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5183",
