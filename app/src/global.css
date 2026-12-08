@@ -1,0 +1,135 @@
+/*
+ * 永恒挂机的设计变量。照 Vatrix 的路子:深色底、面板浮起来、输入框陷下去、角几乎是方的;
+ * 强调色取自图标——钻石剑的青绿。组件只用这些变量,整体换肤改这里。
+ */
+:root {
+  color-scheme: dark;
+
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  --bg: #060a10;
+  --bg-chrome: rgba(9, 14, 22, 0.86);
+
+  --surface: rgba(15, 24, 34, 0.9);
+  --surface-hi: rgba(22, 35, 48, 0.92);
+  --surface-panel: linear-gradient(180deg, var(--surface-hi), var(--surface) 160px);
+  --surface-2: #142230;
+  --surface-3: #1c2f40;
+  --raised: #1a2b3b;
+  --raised-hover: #23394d;
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.12));
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-panel: 0 18px 40px -24px rgba(0, 0, 0, 0.9), 0 2px 6px -2px rgba(0, 0, 0, 0.5);
+
+  --well: #070c12;
+  --well-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+
+  --border: rgba(78, 130, 150, 0.24);
+  --border-strong: #24394a;
+  --border-hover: #3a5a70;
+
+  --text: #e9f3f6;
+  --text-2: #a7bcc5;
+  --text-3: #7a909b;
+
+  --accent: #2dd4bf;
+  --accent-2: #22c3a6;
+  --accent-grad: linear-gradient(135deg, #5eead4 0%, #2dd4bf 45%, #0ea5e9 100%);
+  --accent-soft: rgba(45, 212, 191, 0.13);
+  --accent-glow: 0 8px 24px -10px rgba(45, 212, 191, 0.7);
+
+  --gold: #fbbf24;
+  --gold-soft: rgba(251, 191, 36, 0.13);
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+
+  --radius-s: 2px;
+  --radius: 3px;
+  --radius-l: 5px;
+  --titlebar: 42px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px rgba(45, 212, 191, 0.5);
+
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(45, 212, 191, 0.08), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(14, 165, 233, 0.07), transparent 60%),
+    var(--bg);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--border-hover);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes afk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes afk-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}

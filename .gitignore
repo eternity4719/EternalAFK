@@ -4,3 +4,5 @@ node_modules/
 # 本机测试用的服务器和账号(测试服),不进仓库
 /dev-server.txt
 /data/
+/app/src-tauri/gen
+/scripts/icon-1024.png

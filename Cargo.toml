@@ -1,10 +1,15 @@
 [workspace]
 resolver = "3"
-members = ["bot"]
+members = ["bot", "app/src-tauri"]
 
 [profile.dev.package."*"]
 # 依赖(azalea/bevy)开优化,不然调试版跑物理和寻路慢得没法用;自己的代码保持调试编译
 opt-level = 2
+
+[profile.release]
+# 发出去的是一个 exe,去掉调试符号省体积
+strip = true
+lto = "thin"
 
 [patch.crates-io]
 # 改过的 azalea-protocol:NetSqueeze 解压、按钮点击包的 NBT 长度前缀。改动都标了「永恒挂机改动」

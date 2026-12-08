@@ -2,11 +2,12 @@
 //!
 //! - 每 tick 最多打一只(原版一次点击只打准星对着的那一个实体);
 //! - 只打看得见的(从眼睛到怪的视线不能被方块挡住,和原版准星取目标一样用方块轮廓判);
-//! - 2.8 格以内(眼睛沿视线到怪碰撞箱的距离)。原版上限 3,但怪在动,两边看到的位置差几厘米,按 3 打 Grim 会报 Reach;
+//! - 默认 2.6 格以内(眼睛沿视线到怪碰撞箱的距离)。原版上限 3,但怪在动、会被击退,服务器那边的位置比我们看到的
+//!   远一两 tick 的路,按 3 打 Grim 会报 Reach;正在远离的、可能被横扫击退的再多留余量;
 //! - 先转头再出手:这一 tick 把视角转向目标,攻击包 azalea 排到下一 tick 发,服务器收到攻击时最近一次视角正对着它;
 //! - 出手后挥手(azalea 的攻击自带);吃东西、用物品时不打。
 //!
-//! 怪各自有 10 tick 受伤无敌时间,范围里有别的怪就轮着打,伤害不浪费。
+//! 怪各自有 10 tick 受伤无敌时间,这段时间里不打它(没伤害,只会把它往外推),范围里有别的怪就轮着打。
 
 use std::time::{Duration, Instant};
 
@@ -36,8 +37,13 @@ use crate::{
     state::Shared,
 };
 
-/// 受伤无敌时间(tick):这段时间内再打同一只只算超出上一下的伤害,所以优先打别的
-const HURT_COOLDOWN: u64 = 10;
+/// 受伤无敌时间(tick):这段时间内再打同一只只算超出上一下的伤害(同一把武器就是零),只会把它击退。
+/// 原版是 10,多算一 tick 抵两边的时差
+const HURT_COOLDOWN: u64 = 11;
+
+/// 打过的怪旁边的怪,这么多 tick 内可能被横扫击退了,打它们要多留余量
+const SWEEP_TICKS: u64 = 6;
+const SWEEP_MARGIN: f64 = 0.5;
 
 /// 怪碰撞箱往里缩一点再瞄,别瞄在边上被插值误差带出去
 const AIM_SHRINK: f64 = 0.1;
@@ -135,21 +141,39 @@ pub fn combat_tick(
             let aim = bbox.get_center();
             // 沿视线到碰撞箱的距离(眼睛在箱子里算 0)
             let Some(reach) = reach_along(&bbox, eye, aim) else { continue };
-            if reach > range {
+            if reach > range + 1.5 {
+                continue;
+            }
+            // 正在远离的怪(刚挨了一剑被击退、或者走开)服务器那边比我们看到的还远一两 tick 的路,
+            // 按远离速度多留余量。实测不留的话 Grim 偶尔报 3.02 格的 Reach
+            let receding = state
+                .prev_reach
+                .get(&mob)
+                .filter(|(t, _)| tick.0.saturating_sub(*t) <= 5)
+                .map(|(t, r)| (reach - r) / tick.0.saturating_sub(*t).max(1) as f64)
+                .unwrap_or(0.0)
+                .max(0.0);
+            state.prev_reach.insert(mob, (tick.0, reach));
+            // 受伤无敌时间里再打没有伤害,只会把它往外推,不打
+            if state.hits.get(&mob).is_some_and(|(t, _)| tick.0.saturating_sub(*t) < HURT_COOLDOWN) {
+                continue;
+            }
+            // 剑横扫会把挨打那只旁边一格内的怪一起击退 0.4 格,我们这边要过一两 tick 才看得到
+            let swept = state.recent_hit_pos.iter().any(|(t, p)| tick.0.saturating_sub(*t) <= SWEEP_TICKS && p.distance_to(aim) < 2.0);
+            let margin = receding * 2.0 + if swept { SWEEP_MARGIN } else { 0.0 };
+            if reach + margin > range {
                 continue;
             }
             if !visible(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) {
                 continue;
             }
 
-            // 打分越小越优先:受伤无敌中的排后面
-            let recently_hit = state.hits.get(&mob).is_some_and(|(t, _)| tick.0.saturating_sub(*t) < HURT_COOLDOWN);
-            let base = match combat.sort {
+            // 打分越小越优先
+            let score = match combat.sort {
                 TargetSort::Angle => angle_to(&look, eye, aim),
                 TargetSort::Nearest => reach,
                 TargetSort::LowestHealth => health.map(|h| h.0 as f64).unwrap_or(20.0),
             };
-            let score = base + if recently_hit { 10_000.0 } else { 0.0 };
             if best.as_ref().is_none_or(|b| score < b.2) {
                 best = Some((mob, aim, score, id.to_owned()));
             }
@@ -165,6 +189,8 @@ pub fn combat_tick(
         attacks.write(AttackEvent { entity: bot, target });
         state.last_attack = tick.0;
         state.hits.insert(target, (tick.0, id.clone()));
+        state.recent_hit_pos.retain(|(t, _)| tick.0.saturating_sub(*t) <= SWEEP_TICKS);
+        state.recent_hit_pos.push((tick.0, aim));
         state.last_hit_at = Some(Instant::now());
         state.idle_fired = false;
         if state.target_name != id {
@@ -214,6 +240,7 @@ pub fn prune_hits(tick: Res<TickCount>, mut bots: Query<&mut CombatState, With<L
     for mut state in &mut bots {
         let now = tick.0;
         state.hits.retain(|_, (t, _)| now.saturating_sub(*t) < 100);
+        state.prev_reach.retain(|_, (t, _)| now.saturating_sub(*t) < 100);
         state.recent_kills.retain(|t| t.elapsed() < Duration::from_secs(60));
     }
 }

@@ -49,6 +49,10 @@ pub struct CombatState {
     pub idle_fired: bool,
     /// 当前在打的怪(界面显示)
     pub target_name: String,
+    /// 每只怪上一次算出来的攻击距离(游戏刻, 距离),看它是不是在远离
+    pub prev_reach: HashMap<Entity, (u64, f64)>,
+    /// 最近几 tick 打过的位置(剑横扫会击退旁边的怪)
+    pub recent_hit_pos: Vec<(u64, azalea::Vec3)>,
 }
 
 /// 吃东西的运行状态

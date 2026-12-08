@@ -1,0 +1,153 @@
+//! 前端能调的命令。只做转发:状态从引擎的 Shared 里读,操作发 Cmd 给引擎,配置落盘走 store。
+
+use std::{collections::BTreeMap, path::PathBuf};
+
+use eternity_bot::{
+    config::AppConfig,
+    engine::{Cmd, Engine},
+    state::{AccountStats, BotView, LogLine, MapView},
+};
+use parking_lot::Mutex;
+use serde::Serialize;
+use tauri::{AppHandle, State};
+use tauri_plugin_autostart::ManagerExt;
+
+use crate::store;
+
+pub struct AppState {
+    pub engine: Engine,
+    pub config: Mutex<AppConfig>,
+    pub dir: PathBuf,
+    /// 配置是从别的电脑拷过来的,密码解不开
+    pub password_lost: bool,
+}
+
+#[derive(Serialize)]
+pub struct AppInfo {
+    version: &'static str,
+    data_dir: String,
+    password_lost: bool,
+}
+
+#[tauri::command]
+pub fn app_info(state: State<'_, AppState>) -> AppInfo {
+    AppInfo { version: env!("CARGO_PKG_VERSION"), data_dir: state.dir.display().to_string(), password_lost: state.password_lost }
+}
+
+/// 所有号的实时状态(界面每 0.7 秒拉一次)
+#[tauri::command]
+pub fn get_views(state: State<'_, AppState>) -> Vec<BotView> {
+    let config = state.config.lock();
+    let views = state.engine.shared.views.read();
+    // 按配置里的顺序给
+    config
+        .accounts
+        .iter()
+        .map(|a| views.get(&a.name.to_lowercase()).cloned().unwrap_or_else(|| BotView { name: a.name.clone(), ..Default::default() }))
+        .collect()
+}
+
+#[tauri::command]
+pub fn get_config(state: State<'_, AppState>) -> AppConfig {
+    state.config.lock().clone()
+}
+
+#[tauri::command]
+pub fn save_config(app: AppHandle, state: State<'_, AppState>, config: AppConfig) -> Result<(), String> {
+    let mut seen = std::collections::HashSet::new();
+    for account in &config.accounts {
+        let name = account.name.trim();
+        if name.is_empty() {
+            return Err("账号名不能为空".into());
+        }
+        if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || name.len() > 16 {
+            return Err(format!("「{name}」不是有效的游戏名:只能用英文字母、数字、下划线,最多 16 个字"));
+        }
+        if !seen.insert(name.to_lowercase()) {
+            return Err(format!("账号「{name}」重复了"));
+        }
+    }
+    store::save(&state.dir, &config)?;
+    let autostart = app.autolaunch();
+    let _ = if config.launch_at_login { autostart.enable() } else { autostart.disable() };
+    *state.config.lock() = config.clone();
+    state.engine.send(Cmd::SetConfig(config));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn start(state: State<'_, AppState>, name: String) {
+    state.engine.send(Cmd::Start(name));
+}
+
+#[tauri::command]
+pub fn stop(state: State<'_, AppState>, name: String) {
+    state.engine.send(Cmd::Stop(name));
+}
+
+#[tauri::command]
+pub fn start_all(state: State<'_, AppState>) {
+    state.engine.send(Cmd::StartAll);
+}
+
+#[tauri::command]
+pub fn stop_all(state: State<'_, AppState>) {
+    state.engine.send(Cmd::StopAll);
+}
+
+#[tauri::command]
+pub fn chat(state: State<'_, AppState>, name: String, text: String) -> Result<(), String> {
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        return Ok(());
+    }
+    if text.chars().count() > 256 {
+        return Err("一条消息最多 256 个字".into());
+    }
+    state.engine.send(Cmd::Chat(name, text));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn drop_slot(state: State<'_, AppState>, name: String, slot: usize) {
+    if slot < 46 {
+        state.engine.send(Cmd::Drop(name, slot));
+    }
+}
+
+#[tauri::command]
+pub fn select_slot(state: State<'_, AppState>, name: String, slot: u8) {
+    state.engine.send(Cmd::Select(name, slot));
+}
+
+#[tauri::command]
+pub fn get_logs(state: State<'_, AppState>, name: String, after: u64) -> Vec<LogLine> {
+    state.engine.shared.logs.lock().since(&name, after)
+}
+
+/// 拉某个号的地形图,顺便告诉引擎只给这个号画
+#[tauri::command]
+pub fn get_map(state: State<'_, AppState>, name: String) -> Option<MapView> {
+    *state.engine.shared.map_target.write() = Some(name.clone());
+    state.engine.shared.maps.read().get(&name.to_lowercase()).cloned()
+}
+
+#[tauri::command]
+pub fn stop_map(state: State<'_, AppState>) {
+    *state.engine.shared.map_target.write() = None;
+}
+
+#[tauri::command]
+pub fn get_stats(state: State<'_, AppState>) -> BTreeMap<String, AccountStats> {
+    state.engine.shared.stats.lock().clone()
+}
+
+#[tauri::command]
+pub fn reset_stats(state: State<'_, AppState>, name: String) {
+    state.engine.shared.stats.lock().remove(&name.to_lowercase());
+}
+
+#[tauri::command]
+pub fn open_data_dir(state: State<'_, AppState>) -> Result<(), String> {
+    tauri_plugin_opener::open_path(state.dir.display().to_string(), None::<&str>).map_err(|e| e.to_string())
+}

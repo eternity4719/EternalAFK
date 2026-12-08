@@ -70,7 +70,8 @@ pub fn snapshot(
         ),
         With<LocalEntity>,
     >,
-    players: Query<(&Position, &WorldName, &GameProfileComponent, &LoadedBy), (With<Player>, Without<LocalEntity>)>,
+    // 自己这边别的号也算附近的玩家(它们也是本地实体),只排除这个号自己(按 uuid)
+    players: Query<(&Position, &WorldName, &GameProfileComponent, Option<&LoadedBy>), With<Player>>,
     monsters: Query<(&Position, &WorldName, &LoadedBy), (With<AbstractMonster>, Without<Dead>, Without<LocalEntity>)>,
     shared: Res<Shared>,
 ) {
@@ -94,7 +95,7 @@ pub fn snapshot(
         let near_players: Vec<NearPlayer> = match (me, world) {
             (Some(me), Some(w)) => players
                 .iter()
-                .filter(|(_, pw, prof, by)| *pw == w && by.contains(&bot) && profile.is_none_or(|own| own.0.uuid != prof.0.uuid))
+                .filter(|(_, pw, prof, by)| *pw == w && by.is_none_or(|b| b.contains(&bot)) && profile.is_none_or(|own| own.0.uuid != prof.0.uuid))
                 .filter_map(|(p, _, prof, _)| {
                     let d = **p - me;
                     let dist = (d.x * d.x + d.z * d.z).sqrt();

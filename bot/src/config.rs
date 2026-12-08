@@ -94,7 +94,7 @@ pub enum TargetSort {
 #[serde(default)]
 pub struct CombatConfig {
     /// 攻击距离(格,眼睛沿视线到怪的碰撞箱)。原版上限是 3,但怪在动,服务器那边看到的位置差一点,
-    /// 实测按 3 打 Grim 会报 3.03~3.07 的 Reach,所以默认 2.8、最多 2.9
+    /// 实测按 3 打 Grim 会报 3.03~3.07 的 Reach,所以默认 2.6、最多 2.9
     pub range: f64,
     /// 只打这些怪(实体 id,如 zombie、minecraft:skeleton),空 = 所有敌对生物
     pub targets: Vec<String>,
@@ -119,7 +119,7 @@ pub struct CombatConfig {
 impl Default for CombatConfig {
     fn default() -> Self {
         Self {
-            range: 2.8,
+            range: 2.6,
             targets: Vec::new(),
             include_enderman: false,
             include_zombified_piglin: true,

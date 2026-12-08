@@ -1,0 +1,79 @@
+import { styled } from "@linaria/react";
+import { api, type AppConfig, type AppInfo } from "../ipc";
+import { Button, Card, CardTitle, Field, Input, Switch } from "../components/ui";
+
+const Grid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 14px;
+  align-items: start;
+`;
+
+const DEFAULT_SERVER = "1.mcyyy.com";
+
+function Num({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <Input
+      type="number"
+      value={value}
+      min={min}
+      max={max}
+      onChange={(e) => {
+        const v = Number(e.target.value);
+        if (!Number.isNaN(v)) onChange(Math.max(min, Math.min(max, v)));
+      }}
+    />
+  );
+}
+
+export function SettingsPage({ config, info, onChange }: { config: AppConfig; info: AppInfo | undefined; onChange: (c: AppConfig) => void }) {
+  const set = <K extends keyof AppConfig>(k: K, v: AppConfig[K]) => onChange({ ...config, [k]: v });
+  return (
+    <Grid>
+      <Card>
+        <CardTitle>服务器</CardTitle>
+        <Field label="服务器地址" hint="改了之后,下次上线的号连新地址;已经在线的号不受影响">
+          <Input value={config.server} style={{ width: 200 }} onChange={(e) => set("server", e.target.value.trim())} />
+        </Field>
+        {config.server !== DEFAULT_SERVER && (
+          <Field label="恢复默认" hint="永恒世界服务器">
+            <Button size="small" onClick={() => set("server", DEFAULT_SERVER)}>
+              改回 {DEFAULT_SERVER}
+            </Button>
+          </Field>
+        )}
+        <Field label="掉线后多久重连(秒)" hint="在这个区间里随机取,服务器重启时别一窝蜂冲上去">
+          <Num value={config.reconnect_min_secs} min={3} max={600} onChange={(v) => set("reconnect_min_secs", v)} />
+          <span style={{ color: "var(--text-3)" }}>到</span>
+          <Num value={config.reconnect_max_secs} min={3} max={900} onChange={(v) => set("reconnect_max_secs", v)} />
+        </Field>
+        <Field label="全部上线时,每个号间隔(秒)">
+          <Num value={config.stagger_secs} min={0} max={120} onChange={(v) => set("stagger_secs", v)} />
+        </Field>
+      </Card>
+      <Card>
+        <CardTitle>启动和窗口</CardTitle>
+        <Field label="打开程序就全部上线" hint="勾了「参与全部上线」的号">
+          <Switch checked={config.auto_start} onChange={(v) => set("auto_start", v)} />
+        </Field>
+        <Field label="开机自动打开" hint="开机后直接缩在右下角托盘里挂机,不弹窗口">
+          <Switch checked={config.launch_at_login} onChange={(v) => set("launch_at_login", v)} />
+        </Field>
+        <Field label="关窗口时缩到托盘" hint="关掉的话,点关闭就是退出,所有号一起下线">
+          <Switch checked={config.close_to_tray} onChange={(v) => set("close_to_tray", v)} />
+        </Field>
+      </Card>
+      <Card>
+        <CardTitle>数据</CardTitle>
+        <Field label="数据文件夹" hint={info?.data_dir}>
+          <Button size="small" onClick={() => api.openDataDir()}>
+            打开
+          </Button>
+        </Field>
+        <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>
+          配置、统计和日志都在这里。整个文件夹拷到别的电脑也能用,只是密码是按这台电脑加密的,换电脑要重新填。出了问题可以把里面的 log.txt 发给我们。
+        </div>
+      </Card>
+    </Grid>
+  );
+}
