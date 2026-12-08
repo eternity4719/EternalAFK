@@ -63,7 +63,7 @@ pub fn food_value(stack: &ItemStack) -> i32 {
     stack.as_present().and_then(|d| d.get_component::<Food>().map(|f| f.nutrition)).unwrap_or(0)
 }
 
-/// 武器排名:剑优先(本服 1.8 攻击机制每一下都能横扫),再到斧、三叉戟、锤;同类按材质。0 = 不是武器
+/// 武器排名:剑优先(能横扫),再到斧、三叉戟、锤;同类按材质。0 = 不是武器
 pub fn weapon_score(stack: &ItemStack) -> i32 {
     let id = item_id(stack);
     let kind = if id.ends_with("_sword") {

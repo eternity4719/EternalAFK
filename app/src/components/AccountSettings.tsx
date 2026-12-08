@@ -111,7 +111,7 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
         <Field label="攻击距离(格)" hint="原版上限 3 格。怪在动、会被击退,按 3 打服务器的反作弊会报超距离,默认 2.6">
           <NumberInput value={combat.range} min={1} max={2.9} step={0.1} onChange={(v) => setCombat({ range: v })} />
         </Field>
-        <Field label="出手频率" hint="每下只打一只。本服是 1.8 攻击手感,没有蓄力冷却">
+        <Field label="出手频率" hint="每下只打一只">
           <Select value={combat.interval_ticks} onChange={(e) => setCombat({ interval_ticks: Number(e.target.value) })}>
             <option value={1}>每秒 20 下(原版连点上限)</option>
             <option value={2}>每秒 10 下</option>
@@ -119,7 +119,7 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
             <option value={10}>每秒 2 下</option>
           </Select>
         </Field>
-        <Field label="等蓄力满再打" hint="1.9 以后的攻击冷却。本服没有冷却,别开">
+        <Field label="等蓄力满再打" hint="1.9 以后的攻击冷却:蓄满一下伤害才是满的。服务器是 1.8 攻击手感(没有冷却)的话不用开">
           <Switch checked={combat.wait_full_charge} onChange={(v) => setCombat({ wait_full_charge: v })} />
         </Field>
         <Field label="只打这些怪" hint="每行一个实体 id(zombie、skeleton、minecraft:blaze……),不填就打所有敌对生物" wide>

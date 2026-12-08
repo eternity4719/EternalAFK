@@ -108,7 +108,7 @@ pub struct CombatConfig {
     pub sort: TargetSort,
     /// 两次出手之间隔几 tick。1 = 每 tick 一下(原版连点的上限,每下只打一只)
     pub interval_ticks: u32,
-    /// 等攻击蓄力满了再打(1.9 以后的攻击冷却)。本服开着 1.8 攻击机制,没有冷却,默认关
+    /// 等攻击蓄力满了再打(1.9 以后的攻击冷却)。默认关:永恒世界开着 1.8 攻击机制,没有冷却
     pub wait_full_charge: bool,
     /// 自动换上快捷栏里最好的武器
     pub auto_weapon: bool,
