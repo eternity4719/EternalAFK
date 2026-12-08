@@ -70,6 +70,8 @@ fn main() {
             commands::stop_all,
             commands::chat,
             commands::drop_slot,
+            commands::menu_click,
+            commands::menu_close,
             commands::select_slot,
             commands::get_logs,
             commands::get_map,

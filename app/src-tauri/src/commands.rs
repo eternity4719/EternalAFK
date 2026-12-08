@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use eternal_bot::{
     config::{AccountConfig, AppConfig},
-    engine::{Cmd, Engine},
+    engine::{Cmd, Engine, MenuButton},
     state::{AccountStats, BotView, LogLine, MapView},
 };
 use parking_lot::Mutex;
@@ -112,6 +112,25 @@ pub fn chat(state: State<'_, AppState>, name: String, text: String) -> Result<()
     }
     state.engine.send(Cmd::Chat(name, text));
     Ok(())
+}
+
+/// 点服务器打开的界面里的一格。button: left / right / shift
+#[tauri::command]
+pub fn menu_click(state: State<'_, AppState>, name: String, window: i32, slot: u16, button: String) -> Result<(), String> {
+    let button = match button.as_str() {
+        "left" => MenuButton::Left,
+        "right" => MenuButton::Right,
+        "shift" => MenuButton::Shift,
+        other => return Err(format!("不认识的点法:{other}")),
+    };
+    state.engine.send(Cmd::MenuClick(name, window, slot, button));
+    Ok(())
+}
+
+/// 关掉服务器打开的界面
+#[tauri::command]
+pub fn menu_close(state: State<'_, AppState>, name: String) {
+    state.engine.send(Cmd::MenuClose(name));
 }
 
 #[tauri::command]

@@ -7,6 +7,7 @@ import { itemName } from "../lib/items";
 import { AccountSettings } from "../components/AccountSettings";
 import { ChatPanel } from "../components/ChatPanel";
 import { Inventory } from "../components/Inventory";
+import { MenuPanel } from "../components/MenuPanel";
 import { ItemIcon } from "../components/ItemIcon";
 import { MapView } from "../components/MapView";
 import { StatsTables } from "../components/StatsTables";
@@ -100,6 +101,9 @@ export function AccountPage({
           {busy ? "下线" : "上线"}
         </Button>
       </Header>
+
+      {/* 服务器给号打开了界面(箱子、菜单):不管在哪个页签都顶在最上面,点完关掉就没了 */}
+      {online && view?.menu && <MenuPanel name={name} menu={view.menu} />}
 
       {tab === "overview" && <Overview name={name} view={view} onTab={setTab} />}
       {tab === "inventory" &&

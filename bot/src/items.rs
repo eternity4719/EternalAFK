@@ -2,8 +2,10 @@
 
 use azalea_inventory::{
     ItemStack,
-    components::{CustomName, Damage, Enchantments, Food, MaxDamage},
+    components::{CustomName, Damage, Enchantments, Food, ItemName, Lore, MaxDamage},
 };
+
+use crate::state::{ChatSpan, chat_spans};
 
 /// 原版玩家背包菜单的格子编号
 pub const MAIN_START: usize = 9;
@@ -38,6 +40,25 @@ pub fn custom_name(stack: &ItemStack) -> String {
     stack
         .as_present()
         .and_then(|d| d.component_patch.get::<CustomName>().map(|n| n.name.to_string()))
+        .unwrap_or_default()
+}
+
+/// 名字的颜色样式:自定义名字优先,其次插件常用的物品名组件;都没有就是空的(界面按物品 id 显示中文名)
+pub fn name_spans(stack: &ItemStack) -> Vec<ChatSpan> {
+    let Some(data) = stack.as_present() else { return Vec::new() };
+    let name = data
+        .component_patch
+        .get::<CustomName>()
+        .map(|n| &n.name)
+        .or_else(|| data.component_patch.get::<ItemName>().map(|n| &n.name));
+    name.map(chat_spans).unwrap_or_default()
+}
+
+/// 物品说明(lore),每行拆成带颜色的段
+pub fn lore(stack: &ItemStack) -> Vec<Vec<ChatSpan>> {
+    stack
+        .as_present()
+        .and_then(|d| d.component_patch.get::<Lore>().map(|l| l.lines.iter().map(chat_spans).collect()))
         .unwrap_or_default()
 }
 

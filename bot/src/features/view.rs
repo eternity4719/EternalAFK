@@ -25,7 +25,7 @@ use crate::{
     features::fishing::FishState,
     items::{self, SLOT_COUNT},
     runtime::{Alerts, BotSettings, CombatState, EatState, Session, TickCount},
-    state::{MapDot, MapView, NearPlayer, Shared, SlotView},
+    state::{MapDot, MapView, MenuView, NearPlayer, Shared, SlotView, chat_spans},
 };
 
 /// 服务器 TPS 估算:时间包里的游戏刻比墙钟走得快慢
@@ -121,6 +121,9 @@ pub fn snapshot(
             String::new()
         } else if eat.busy() {
             "正在吃东西".into()
+        } else if let Some(title) = inv.and_then(|i| i.container_menu_title.as_ref()) {
+            // 开着界面的时候挂机都停着,提醒去点掉或关掉
+            format!("开着界面「{title}」,刷怪钓鱼暂停")
         } else {
             match cfg.mode {
                 Mode::Idle => "挂机中".into(),
@@ -168,6 +171,7 @@ pub fn snapshot(
                 v.held_slot = inv.selected_hotbar_slot;
                 let slots = inv.inventory_menu.slots();
                 v.inventory = slots.iter().take(SLOT_COUNT).map(slot_view).collect();
+                v.menu = menu_view(inv);
             }
             v.players_near = near_players;
             v.mobs_near = mobs_near;
@@ -189,7 +193,30 @@ fn slot_view(stack: &azalea_inventory::ItemStack) -> SlotView {
         max_durability,
         name: items::custom_name(stack),
         enchanted: items::is_enchanted(stack),
+        name_spans: items::name_spans(stack),
+        lore: items::lore(stack),
     }
+}
+
+/// 服务器打开的界面:标题、全部格子、自己背包从第几格开始、鼠标上拿着的
+fn menu_view(inv: &Inventory) -> Option<MenuView> {
+    let menu = inv.container_menu.as_ref()?;
+    let slots: Vec<SlotView> = menu.slots().iter().map(slot_view).collect();
+    let player_start = *menu.player_slots_range().start();
+    // 界面部分的列数:9 的倍数按箱子排,5 格是漏斗,9 格以下的方阵(发射器、合成器)按 3 列
+    let cols = match player_start {
+        n if n % 9 == 0 => 9,
+        5 => 5,
+        _ => 3,
+    };
+    Some(MenuView {
+        id: inv.id,
+        title: inv.container_menu_title.as_ref().map(chat_spans).unwrap_or_default(),
+        slots,
+        player_start,
+        cols,
+        carried: slot_view(&inv.carried),
+    })
 }
 
 /// 地形图边长(格)

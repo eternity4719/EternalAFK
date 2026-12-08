@@ -1,11 +1,14 @@
 //! 引擎和界面共用的数据:每个号的实时快照、日志、统计。ECS 里的系统写,界面线程读,全部走锁。
 
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, HashMap, VecDeque},
+    mem,
     sync::Arc,
 };
 
-use azalea::{app::Plugin, ecs::prelude::*, prelude::bevy_ecs};
+use azalea::{FormattedText, app::Plugin, ecs::prelude::*, prelude::bevy_ecs};
+use azalea_chat::style::Style;
 use chrono::{Local, NaiveDate};
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
@@ -30,6 +33,8 @@ pub struct BotView {
     pub held_slot: u8,
     /// 背包 46 格,按原版玩家背包编号:0 合成结果、1~4 合成格、5~8 盔甲、9~35 背包、36~44 快捷栏、45 副手
     pub inventory: Vec<SlotView>,
+    /// 服务器打开的界面,没开就是 None
+    pub menu: Option<MenuView>,
     /// 正在做什么(界面上的一行字)
     pub activity: String,
     pub kills: u64,
@@ -66,6 +71,27 @@ pub struct SlotView {
     /// 自定义名字(纯文本)
     pub name: String,
     pub enchanted: bool,
+    /// 名字的颜色样式(插件做的菜单按钮常带颜色),没有自定义名字就是空的
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub name_spans: Vec<ChatSpan>,
+    /// 物品说明(lore),一行一组
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lore: Vec<Vec<ChatSpan>>,
+}
+
+/// 服务器给号打开的界面(箱子、插件菜单……)
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct MenuView {
+    /// 界面编号,点格子时带上,界面换了旧的点击作废
+    pub id: i32,
+    pub title: Vec<ChatSpan>,
+    /// 整个界面的格子,编号就是点击用的格子号;[player_start..] 是自己的背包和快捷栏
+    pub slots: Vec<SlotView>,
+    pub player_start: usize,
+    /// 界面部分一行几格(箱子 9,漏斗 5,发射器 3)
+    pub cols: usize,
+    /// 鼠标上拿着的东西
+    pub carried: SlotView,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -262,5 +288,110 @@ pub struct SharedPlugin(pub Shared);
 impl Plugin for SharedPlugin {
     fn build(&self, app: &mut azalea::app::App) {
         app.insert_resource(self.0.clone());
+    }
+}
+
+/// 原版 16 色(§0 ~ §f)
+const LEGACY_COLORS: [&str; 16] = [
+    "#000000", "#0000aa", "#00aa00", "#00aaaa", "#aa0000", "#aa00aa", "#ffaa00", "#aaaaaa", "#555555", "#5555ff", "#55ff55", "#55ffff",
+    "#ff5555", "#ff55ff", "#ffff55", "#ffffff",
+];
+
+/// 聊天拆成样式相同的段,给界面上色。组件自带的颜色、粗体等照用;
+/// 有的服务器把 § 色码直接写在文字里,游戏里也会上色,这里一起解析
+pub fn chat_spans(message: &FormattedText) -> Vec<ChatSpan> {
+    let spans = RefCell::new(Vec::<ChatSpan>::new());
+    let style = RefCell::new(Style::default());
+    message.to_custom_format(
+        |_, new| {
+            *style.borrow_mut() = new.clone();
+            (String::new(), String::new())
+        },
+        |text| {
+            push_legacy(&mut spans.borrow_mut(), text, &style.borrow());
+            String::new()
+        },
+        |_| String::new(),
+        &Style::default(),
+    );
+    spans.into_inner()
+}
+
+fn push_legacy(out: &mut Vec<ChatSpan>, text: &str, style: &Style) {
+    let base = ChatSpan {
+        t: String::new(),
+        c: style.color.as_ref().map(|c| format!("#{:06x}", c.value & 0xffffff)),
+        b: style.bold.unwrap_or(false),
+        i: style.italic.unwrap_or(false),
+        u: style.underlined.unwrap_or(false),
+        s: style.strikethrough.unwrap_or(false),
+    };
+    let mut cur = base.clone();
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '§' {
+            cur.t.push(ch);
+            continue;
+        }
+        let Some(code) = chars.next() else { break };
+        flush_span(out, &mut cur);
+        match code.to_ascii_lowercase() {
+            // 换颜色会把粗体之类的一起清掉,和游戏里一样
+            c @ ('0'..='9' | 'a'..='f') => {
+                cur = ChatSpan { c: Some(LEGACY_COLORS[c.to_digit(16).unwrap_or(15) as usize].to_owned()), ..Default::default() }
+            }
+            'l' => cur.b = true,
+            'o' => cur.i = true,
+            'n' => cur.u = true,
+            'm' => cur.s = true,
+            'r' => cur = base.clone(),
+            _ => {}
+        }
+    }
+    flush_span(out, &mut cur);
+}
+
+/// 攒好的字放进结果:样式和上一段一样就接上
+fn flush_span(out: &mut Vec<ChatSpan>, cur: &mut ChatSpan) {
+    if cur.t.is_empty() {
+        return;
+    }
+    let text = mem::take(&mut cur.t);
+    if let Some(last) = out.last_mut().filter(|l| l.same_style(cur)) {
+        last.t.push_str(&text);
+        return;
+    }
+    out.push(ChatSpan { t: text, ..cur.clone() });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use azalea::FormattedText;
+    use serde::Deserialize;
+
+    #[test]
+    fn spans_keep_component_and_legacy_colors() {
+        let json = serde_json::json!({
+            "text": "",
+            "extra": [
+                {"text": "红色", "color": "red"},
+                {"text": "粗体金色", "color": "gold", "bold": true},
+                {"text": "§a绿色§l加粗§r还原"}
+            ]
+        });
+        let msg = FormattedText::deserialize(&json).unwrap();
+        let spans = chat_spans(&msg);
+        let view: Vec<(&str, Option<&str>, bool)> = spans.iter().map(|s| (s.t.as_str(), s.c.as_deref(), s.b)).collect();
+        assert_eq!(
+            view,
+            vec![
+                ("红色", Some("#ff5555"), false),
+                ("粗体金色", Some("#ffaa00"), true),
+                ("绿色", Some("#55ff55"), false),
+                ("加粗", Some("#55ff55"), true),
+                ("还原", None, false),
+            ]
+        );
     }
 }

@@ -140,11 +140,44 @@ function durColor(left: number, max: number) {
   return r > 0.5 ? "#4ade80" : r > 0.2 ? "#fbbf24" : "#f87171";
 }
 
-function SlotCell({ slot, index, held, open, onClick, placeholder }: { slot?: SlotView; index: number; held: boolean; open: boolean; onClick: (i: number) => void; placeholder?: string }) {
+/** 一个物品格。背包和服务器界面共用;界面那边要分左右键、Shift,还要知道鼠标指着哪格 */
+export function SlotCell({
+  slot,
+  index,
+  held = false,
+  open = false,
+  onClick,
+  onRightClick,
+  onHover,
+  placeholder,
+}: {
+  slot?: SlotView;
+  index: number;
+  held?: boolean;
+  open?: boolean;
+  onClick: (i: number, e: React.MouseEvent) => void;
+  onRightClick?: (i: number) => void;
+  onHover?: (i: number | null) => void;
+  placeholder?: string;
+}) {
   const empty = !slot || !slot.id;
-  const title = empty ? undefined : `${slot.name || itemName(slot.id)}${slot.count > 1 ? ` ×${slot.count}` : ""}`;
+  // 界面里鼠标悬停有详细说明,不用浏览器自带的提示
+  const title = empty || onHover ? undefined : `${slot.name || itemName(slot.id)}${slot.count > 1 ? ` ×${slot.count}` : ""}`;
   return (
-    <Slot type="button" data-held={held ? "" : undefined} data-open={open ? "" : undefined} title={title} onClick={() => onClick(index)}>
+    <Slot
+      type="button"
+      data-held={held ? "" : undefined}
+      data-open={open ? "" : undefined}
+      title={title}
+      onClick={(e) => onClick(index, e)}
+      onContextMenu={(e) => {
+        if (!onRightClick) return;
+        e.preventDefault();
+        onRightClick(index);
+      }}
+      onMouseEnter={() => onHover?.(index)}
+      onMouseLeave={() => onHover?.(null)}
+    >
       {empty ? (
         placeholder && <span className="placeholder">{placeholder}</span>
       ) : (

@@ -15,11 +15,12 @@ use azalea::{
     Client, Event,
     account::Account,
     auto_reconnect::{AutoReconnectDelay, InternalReconnectAfter},
-    inventory::{ContainerClickEvent, SetSelectedHotbarSlotEvent},
+    entity::inventory::Inventory,
+    inventory::{CloseContainerEvent, ContainerClickEvent, SetSelectedHotbarSlotEvent},
     prelude::*,
     swarm::{Swarm, SwarmBuilder, SwarmEvent},
 };
-use azalea_inventory::operations::{ClickOperation, ThrowClick};
+use azalea_inventory::operations::{ClickOperation, PickupClick, QuickMoveClick, ThrowClick};
 use parking_lot::{Mutex, RwLock};
 use rand::Rng;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -49,7 +50,20 @@ pub enum Cmd {
     Drop(String, usize),
     /// 选快捷栏某一格(0~8)
     Select(String, u8),
+    /// 点服务器打开的界面里的一格:(号, 界面编号, 格子号, 怎么点)。界面编号对不上(已经换了界面)就不点
+    MenuClick(String, i32, u16, MenuButton),
+    /// 关掉服务器打开的界面
+    MenuClose(String),
     Shutdown,
+}
+
+/// 点界面格子的方式,和游戏里一样
+#[derive(Clone, Copy, Debug)]
+pub enum MenuButton {
+    Left,
+    Right,
+    /// Shift + 左键:整组快速移到另一边
+    Shift,
 }
 
 pub struct Engine {
@@ -260,6 +274,30 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
                                 window_id: 0,
                                 operation: ClickOperation::Throw(ThrowClick::All { slot: slot as u16 }),
                             });
+                        }
+                    }
+                    Cmd::MenuClick(name, window, slot, button) => {
+                        if let Some(c) = clients.get(&name.to_lowercase()) {
+                            let mut ecs = c.ecs.write();
+                            // 界面已经关了或者换了一个,这次点击作废(免得点到新界面的同一格)
+                            if ecs.get::<Inventory>(c.entity).is_none_or(|inv| inv.id != window || inv.container_menu.is_none()) {
+                                continue;
+                            }
+                            let operation = match button {
+                                MenuButton::Left => ClickOperation::Pickup(PickupClick::Left { slot: Some(slot) }),
+                                MenuButton::Right => ClickOperation::Pickup(PickupClick::Right { slot: Some(slot) }),
+                                MenuButton::Shift => ClickOperation::QuickMove(QuickMoveClick::Left { slot }),
+                            };
+                            ecs.trigger(ContainerClickEvent { entity: c.entity, window_id: window, operation });
+                        }
+                    }
+                    Cmd::MenuClose(name) => {
+                        if let Some(c) = clients.get(&name.to_lowercase()) {
+                            let mut ecs = c.ecs.write();
+                            let Some(id) = ecs.get::<Inventory>(c.entity).filter(|inv| inv.container_menu.is_some()).map(|inv| inv.id) else {
+                                continue;
+                            };
+                            ecs.trigger(CloseContainerEvent { entity: c.entity, id });
                         }
                     }
                     Cmd::Select(name, slot) => {

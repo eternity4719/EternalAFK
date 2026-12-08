@@ -89,6 +89,24 @@ export interface SlotView {
   max_durability: number;
   name: string;
   enchanted: boolean;
+  /** 名字的颜色样式(没有自定义名字就没有) */
+  name_spans?: ChatSpan[];
+  /** 物品说明,一行一组 */
+  lore?: ChatSpan[][];
+}
+
+/** 服务器给号打开的界面(箱子、插件菜单……) */
+export interface MenuView {
+  /** 界面编号,点格子时带回去 */
+  id: number;
+  title: ChatSpan[];
+  /** 全部格子,下标就是格子号;[player_start..] 是自己的背包和快捷栏 */
+  slots: SlotView[];
+  player_start: number;
+  /** 界面部分一行几格 */
+  cols: number;
+  /** 鼠标上拿着的 */
+  carried: SlotView;
 }
 
 export interface NearPlayer {
@@ -113,6 +131,8 @@ export interface BotView {
   xp_progress: number;
   held_slot: number;
   inventory: SlotView[];
+  /** 服务器打开的界面,没开是 null */
+  menu: MenuView | null;
   activity: string;
   kills: number;
   kills_per_min: number;
@@ -198,6 +218,9 @@ export const api = {
   stopAll: () => invoke<void>("stop_all"),
   chat: (name: string, text: string) => invoke<void>("chat", { name, text }),
   dropSlot: (name: string, slot: number) => invoke<void>("drop_slot", { name, slot }),
+  menuClick: (name: string, window: number, slot: number, button: "left" | "right" | "shift") =>
+    invoke<void>("menu_click", { name, window, slot, button }),
+  menuClose: (name: string) => invoke<void>("menu_close", { name }),
   selectSlot: (name: string, slot: number) => invoke<void>("select_slot", { name, slot }),
   logs: (name: string, after: number) => invoke<LogLine[]>("get_logs", { name, after }),
   map: (name: string) => invoke<MapView | null>("get_map", { name }),

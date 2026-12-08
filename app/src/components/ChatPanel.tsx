@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { styled } from "@linaria/react";
-import { api, type LogLine } from "../ipc";
+import { api, type ChatSpan, type LogLine } from "../ipc";
 import { itemName } from "../lib/items";
 import { Button, Input } from "./ui";
 
@@ -83,10 +83,9 @@ function visible(hex: string): string {
   return `rgb(${mix.join(",")})`;
 }
 
-/** 聊天按服务器给的颜色和样式一段段显示 */
-function chatContent(l: LogLine) {
-  if (!l.spans?.length) return readable(l);
-  return l.spans.map((s, i) => (
+/** 按服务器给的颜色和样式一段段显示(聊天、界面标题、物品名字和说明都用它) */
+export function McText({ spans }: { spans: ChatSpan[] }) {
+  return spans.map((s, i) => (
     <span
       key={i}
       style={{
@@ -99,6 +98,10 @@ function chatContent(l: LogLine) {
       {s.t}
     </span>
   ));
+}
+
+function chatContent(l: LogLine) {
+  return l.spans?.length ? <McText spans={l.spans} /> : readable(l);
 }
 
 export function ChatPanel({ name, online }: { name: string; online: boolean }) {
