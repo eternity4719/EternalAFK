@@ -13,13 +13,14 @@ use std::time::{Duration, Instant};
 
 use azalea::{
     Vec3,
-    attack::{AttackEvent, AttackStrengthScale},
+    attack::AttackEvent,
     bot::direction_looking_at,
     core::aabb::Aabb,
     ecs::prelude::*,
     entity::{
         Dead, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
         dimensions::EntityDimensions,
+        inventory::Inventory,
         metadata::{AbstractAgeableBaby, AbstractMonster, CustomName, Health, PiglinBaby, Tame, ZoglinBaby, ZombieBaby},
     },
     entity::indexing::EntityIdIndex,
@@ -29,10 +30,16 @@ use azalea::{
     protocol::packets::game::ClientboundGamePacket,
     world::WorldName,
 };
+use azalea::{
+    core::{attribute_modifier_operation::AttributeModifierOperation, entity_id::MinecraftEntityId},
+    registry::builtin::Attribute,
+};
+use azalea_inventory::components::AttributeModifier;
+use tracing::debug;
 
 use crate::{
     config::{Mode, TargetSort},
-    items::strip_ns,
+    items::{self, HOTBAR_START, strip_ns},
     runtime::{BotSettings, CombatState, EatState, TickCount},
     state::Shared,
 };
@@ -66,7 +73,7 @@ pub fn combat_tick(
             &mut LookDirection,
             &WorldName,
             &WorldHolder,
-            Option<&AttackStrengthScale>,
+            &Inventory,
             &mut CombatState,
             &EatState,
             &EntityIdIndex,
@@ -90,7 +97,7 @@ pub fn combat_tick(
     mut attacks: MessageWriter<AttackEvent>,
     shared: Res<Shared>,
 ) {
-    for (bot, settings, pos, dims, mut look, world_name, world, strength, mut state, eat, index) in &mut bots {
+    for (bot, settings, pos, dims, mut look, world_name, world, inv, mut state, eat, index) in &mut bots {
         let cfg = settings.cfg();
         if cfg.mode != Mode::Farm {
             state.target_name.clear();
@@ -103,7 +110,13 @@ pub fn combat_tick(
         if tick.0.saturating_sub(state.last_attack) < combat.interval_ticks.max(1) as u64 {
             continue;
         }
-        if combat.wait_full_charge && strength.is_some_and(|s| s.0 < 1.0) {
+        // 等蓄力满再打:有攻击冷却的服务器上没蓄满伤害很低;1.8 攻击手感的服务器蓄满只要 1 tick,不影响出手
+        let held = items::item_id(&inv.inventory_menu.slots()[HOTBAR_START + inv.selected_hotbar_slot as usize]);
+        if held != state.held_kind {
+            state.held_kind = held;
+            state.charge_since = tick.0;
+        }
+        if !state.charged(tick.0) {
             continue;
         }
 
@@ -188,6 +201,7 @@ pub fn combat_tick(
         look.update(direction_looking_at(eye, aim));
         attacks.write(AttackEvent { entity: bot, target });
         state.last_attack = tick.0;
+        state.charge_since = tick.0;
         state.hits.insert(target, (tick.0, id.clone()));
         state.recent_hit_pos.retain(|(t, _)| tick.0.saturating_sub(*t) <= SWEEP_TICKS);
         state.recent_hit_pos.push((tick.0, aim));
@@ -230,6 +244,34 @@ pub fn count_kills(
         state.recent_kills.push(Instant::now());
         shared.stats_mut(&settings.name, |s| s.add_kill(&kind));
     }
+}
+
+/// 记下服务器发来的攻击速度。azalea 收到属性包什么都不做,它自带的蓄力一直按默认的 4 算,不能用
+pub fn read_attack_speed(
+    mut events: MessageReader<ReceiveGamePacketEvent>,
+    mut bots: Query<(&MinecraftEntityId, &mut CombatState), With<LocalEntity>>,
+) {
+    for event in events.read() {
+        let ClientboundGamePacket::UpdateAttributes(p) = event.packet.as_ref() else { continue };
+        let Ok((own_id, mut state)) = bots.get_mut(event.entity) else { continue };
+        if p.entity_id != *own_id {
+            continue;
+        }
+        let Some(snap) = p.values.iter().find(|v| v.attribute == Attribute::AttackSpeed) else { continue };
+        let speed = attribute_value(snap.base, &snap.modifiers).clamp(0.0, 1024.0);
+        if state.attack_speed != Some(speed) {
+            debug!("攻击速度 {speed:.2},蓄满 {:.1} tick", 20.0 / speed.max(0.01));
+        }
+        state.attack_speed = Some(speed);
+    }
+}
+
+/// 原版的属性算法:先加固定值,再按基础值加倍数,最后整体乘
+fn attribute_value(base: f64, modifiers: &[AttributeModifier]) -> f64 {
+    let sum = |op: AttributeModifierOperation| modifiers.iter().filter(move |m| m.operation == op).map(|m| m.amount);
+    let value = base + sum(AttributeModifierOperation::AddValue).sum::<f64>();
+    let total = value + value * sum(AttributeModifierOperation::AddMultipliedBase).sum::<f64>();
+    sum(AttributeModifierOperation::AddMultipliedTotal).fold(total, |t, a| t * (1.0 + a))
 }
 
 /// 打过的记录别一直攒着:超过 5 秒的清掉

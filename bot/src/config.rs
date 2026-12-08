@@ -108,8 +108,6 @@ pub struct CombatConfig {
     pub sort: TargetSort,
     /// 两次出手之间隔几 tick。1 = 每 tick 一下(原版连点的上限,每下只打一只)
     pub interval_ticks: u32,
-    /// 等攻击蓄力满了再打(1.9 以后的攻击冷却)。默认关:永恒世界开着 1.8 攻击机制,没有冷却
-    pub wait_full_charge: bool,
     /// 自动换上快捷栏里最好的武器
     pub auto_weapon: bool,
     /// 武器剩余耐久低于这个百分比就换下来,别打碎
@@ -128,7 +126,6 @@ impl Default for CombatConfig {
             ignore_baby: false,
             sort: TargetSort::Angle,
             interval_ticks: 1,
-            wait_full_charge: false,
             auto_weapon: true,
             weapon_keep_percent: 3,
         }

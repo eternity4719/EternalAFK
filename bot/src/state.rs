@@ -106,6 +106,36 @@ pub struct LogLine {
     /// chat / info / warn / kill / catch
     pub kind: &'static str,
     pub text: String,
+    /// 聊天带的颜色和样式,按段拆开(只有聊天有,别的日志是空的)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub spans: Vec<ChatSpan>,
+}
+
+/// 聊天里样式相同的一段字
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct ChatSpan {
+    pub t: String,
+    /// 颜色 #rrggbb,没有就用界面默认色
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub c: Option<String>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub b: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub i: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub u: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub s: bool,
+}
+
+impl ChatSpan {
+    pub fn same_style(&self, other: &ChatSpan) -> bool {
+        (&self.c, self.b, self.i, self.u, self.s) == (&other.c, other.b, other.i, other.u, other.s)
+    }
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 /// 每个号最近的日志,界面带着 seq 来拉增量
@@ -118,9 +148,10 @@ pub struct LogBook {
 const LOG_KEEP: usize = 400;
 
 impl LogBook {
-    pub fn push(&mut self, name: &str, kind: &'static str, text: impl Into<String>) {
+    pub fn push(&mut self, name: &str, kind: &'static str, text: impl Into<String>, spans: Vec<ChatSpan>) {
         self.next_seq += 1;
-        let line = LogLine { seq: self.next_seq, time: Local::now().format("%H:%M:%S").to_string(), kind, text: text.into() };
+        let time = Local::now().format("%H:%M:%S").to_string();
+        let line = LogLine { seq: self.next_seq, time, kind, text: text.into(), spans };
         let buf = self.lines.entry(name.to_lowercase()).or_default();
         buf.push_back(line);
         while buf.len() > LOG_KEEP {
@@ -204,7 +235,12 @@ pub struct Shared {
 
 impl Shared {
     pub fn log(&self, name: &str, kind: &'static str, text: impl Into<String>) {
-        self.logs.lock().push(name, kind, text);
+        self.logs.lock().push(name, kind, text, Vec::new());
+    }
+
+    /// 记一条聊天,带颜色
+    pub fn log_chat(&self, name: &str, text: impl Into<String>, spans: Vec<ChatSpan>) {
+        self.logs.lock().push(name, "chat", text, spans);
     }
 
     pub fn stats_mut<R>(&self, name: &str, f: impl FnOnce(&mut AccountStats) -> R) -> R {

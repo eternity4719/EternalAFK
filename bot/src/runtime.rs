@@ -53,6 +53,27 @@ pub struct CombatState {
     pub prev_reach: HashMap<Entity, (u64, f64)>,
     /// 最近几 tick 打过的位置(剑横扫会击退旁边的怪)
     pub recent_hit_pos: Vec<(u64, azalea::Vec3)>,
+    /// 服务器发来的攻击速度(没收到前按原版空手的 4)。azalea 不处理属性包,这里自己记
+    pub attack_speed: Option<f64>,
+    /// 攻击蓄力从哪一 tick 开始算:出手、换了手上物品的种类都从头算(原版客户端和服务器都这样)
+    pub charge_since: u64,
+    /// 上一 tick 手上拿的物品种类
+    pub held_kind: String,
+}
+
+impl CombatState {
+    /// 蓄满要几 tick:原版 20 / 攻击速度。1.8 攻击手感的服务器把攻击速度发成很大的数,蓄满只要 1 tick
+    pub fn charge_ticks(&self) -> f64 {
+        20.0 / self.attack_speed.unwrap_or(4.0).max(0.01)
+    }
+
+    /// 蓄满了没有。原版往后看半 tick;要等不止一两 tick 的再多等 1 tick,
+    /// 服务器那边的计时可能比我们晚一拍,差一点就不是满伤害、剑也扫不出去
+    pub fn charged(&self, now: u64) -> bool {
+        let need = self.charge_ticks();
+        let margin = if need > 1.5 { 1.0 } else { 0.0 };
+        now.saturating_sub(self.charge_since) as f64 + 0.5 >= need + margin
+    }
 }
 
 /// 吃东西的运行状态

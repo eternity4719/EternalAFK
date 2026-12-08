@@ -73,6 +73,34 @@ function readable(l: LogLine): string {
   return m ? `钓到 ${itemName(m[1])} ×${m[2]}` : l.text;
 }
 
+/** 太暗的颜色(黑、深蓝、深灰)在深色背景上看不见,往白色提一提;游戏里聊天栏底下也是半透明黑,原样照搬一样看不清 */
+function visible(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const luma = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  if (luma >= 0.3) return hex;
+  const mix = rgb.map((v) => Math.round(v + (255 - v) * 0.45));
+  return `rgb(${mix.join(",")})`;
+}
+
+/** 聊天按服务器给的颜色和样式一段段显示 */
+function chatContent(l: LogLine) {
+  if (!l.spans?.length) return readable(l);
+  return l.spans.map((s, i) => (
+    <span
+      key={i}
+      style={{
+        color: s.c ? visible(s.c) : undefined,
+        fontWeight: s.b ? 700 : undefined,
+        fontStyle: s.i ? "italic" : undefined,
+        textDecoration: [s.u && "underline", s.s && "line-through"].filter(Boolean).join(" ") || undefined,
+      }}
+    >
+      {s.t}
+    </span>
+  ));
+}
+
 export function ChatPanel({ name, online }: { name: string; online: boolean }) {
   const [lines, setLines] = useState<LogLine[]>([]);
   const [text, setText] = useState("");
@@ -135,7 +163,7 @@ export function ChatPanel({ name, online }: { name: string; online: boolean }) {
         {lines.map((l) => (
           <div className="line" key={l.seq} data-kind={l.kind}>
             <time>{l.time}</time>
-            {readable(l)}
+            {chatContent(l)}
           </div>
         ))}
         {lines.length === 0 && <div className="line" data-kind="info">还没有消息</div>}

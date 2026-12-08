@@ -29,6 +29,12 @@ const List = styled.ul`
     font-size: 13px;
   }
 
+  /* 中文字在行里偏下,图标按格子居中会显得高一点(实测高 1 像素),往下挪 1 像素对齐 */
+  li > i {
+    position: relative;
+    top: 1px;
+  }
+
   li b {
     font-family: var(--mono);
     font-weight: 500;

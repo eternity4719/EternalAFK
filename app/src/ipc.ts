@@ -16,7 +16,6 @@ export interface CombatConfig {
   ignore_baby: boolean;
   sort: TargetSort;
   interval_ticks: number;
-  wait_full_charge: boolean;
   auto_weapon: boolean;
   weapon_keep_percent: number;
 }
@@ -147,6 +146,18 @@ export interface LogLine {
   time: string;
   kind: "chat" | "info" | "warn" | "kill" | "catch";
   text: string;
+  /** 聊天的颜色和样式,按段拆开(只有聊天有) */
+  spans?: ChatSpan[];
+}
+
+/** 聊天里样式相同的一段:t 字,c 颜色 #rrggbb,b 粗体,i 斜体,u 下划线,s 删除线 */
+export interface ChatSpan {
+  t: string;
+  c?: string;
+  b?: boolean;
+  i?: boolean;
+  u?: boolean;
+  s?: boolean;
 }
 
 export interface DayStats {
@@ -209,7 +220,6 @@ export function newAccount(name: string, password: string): AccountConfig {
       ignore_baby: false,
       sort: "angle",
       interval_ticks: 1,
-      wait_full_charge: false,
       auto_weapon: true,
       weapon_keep_percent: 3,
     },
