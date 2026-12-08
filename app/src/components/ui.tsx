@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { styled } from "@linaria/react";
 
 /** 浮在底色上的面板 */
@@ -449,13 +450,23 @@ const Overlay = styled.div`
   > section {
     width: min(440px, calc(100vw - 40px));
   }
+
+  /* 内容多的弹窗(选生物):更宽,超高了里面自己滚 */
+  > section[data-wide] {
+    width: min(860px, calc(100vw - 40px));
+    max-height: calc(100vh - var(--titlebar) - 40px);
+    display: flex;
+    flex-direction: column;
+  }
 `;
 
-export function Dialog({ children, onClose }: { children: ReactNode; onClose: () => void }) {
-  return (
+/** 弹窗挂到 body 上:放在卡片里的话,卡片入场动画留下的 transform 会让 fixed 定位相对卡片、层级也关在卡片里,被别的卡片挡住 */
+export function Dialog({ children, onClose, wide }: { children: ReactNode; onClose: () => void; wide?: boolean }) {
+  return createPortal(
     <Overlay onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <Card>{children}</Card>
-    </Overlay>
+      <Card data-wide={wide || undefined}>{children}</Card>
+    </Overlay>,
+    document.body,
   );
 }
 

@@ -8,9 +8,8 @@ export type Status = "offline" | "connecting" | "online" | "reconnecting";
 
 export interface CombatConfig {
   range: number;
-  targets: string[];
-  include_enderman: boolean;
-  include_zombified_piglin: boolean;
+  /** 打哪些实体(实体 id;玩家是 player) */
+  mobs: string[];
   ignore_named: boolean;
   ignore_tamed: boolean;
   ignore_baby: boolean;
@@ -187,6 +186,8 @@ export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   views: () => invoke<BotView[]>("get_views"),
   config: () => invoke<AppConfig>("get_config"),
+  /** 新号的默认设置(默认值只在内核写一份) */
+  defaultAccount: () => invoke<AccountConfig>("default_account"),
   saveConfig: (config: AppConfig) => invoke<void>("save_config", { config }),
   start: (name: string) => invoke<void>("start", { name }),
   stop: (name: string) => invoke<void>("stop", { name }),
@@ -202,44 +203,3 @@ export const api = {
   resetStats: (name: string) => invoke<void>("reset_stats", { name }),
   openDataDir: () => invoke<void>("open_data_dir"),
 };
-
-/** 新号的默认配置(和 Rust 的 Default 一致) */
-export function newAccount(name: string, password: string): AccountConfig {
-  return {
-    name,
-    password,
-    enabled: true,
-    mode: "farm",
-    combat: {
-      range: 2.6,
-      targets: [],
-      include_enderman: false,
-      include_zombified_piglin: true,
-      ignore_named: true,
-      ignore_tamed: true,
-      ignore_baby: false,
-      sort: "angle",
-      interval_ticks: 1,
-      auto_weapon: true,
-      weapon_keep_percent: 3,
-    },
-    fishing: {
-      recast_secs: 45,
-      rod_keep_durability: 3,
-      yaw: null,
-      pitch: null,
-      when_full: "drop_junk",
-      junk: ["leather_boots", "rotten_flesh", "stick", "string", "bowl", "lily_pad", "tripwire_hook", "ink_sac", "bone", "leather"],
-      full_command: "",
-    },
-    survival: {
-      auto_eat: true,
-      eat_food_below: 14,
-      eat_health_below: 10,
-      food_blacklist: ["rotten_flesh", "spider_eye", "poisonous_potato", "pufferfish", "suspicious_stew", "chorus_fruit"],
-      quit_health_below: 0,
-      respawn_commands: [],
-    },
-    automation: { join_commands: [], keyword_rules: [], timed_rules: [], idle_secs: 0, idle_command: "" },
-  };
-}

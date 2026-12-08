@@ -90,18 +90,24 @@ pub enum TargetSort {
     LowestHealth,
 }
 
+/// 默认打的生物:敌对生物,加上僵尸猪灵(猪灵塔)。监守者、嘎枝打不动,末影龙、凋灵不是站桩能打的,默认不勾;
+/// 末影人、猪灵这类中立的打了会招来一群,要打自己勾
+pub const DEFAULT_MOBS: &[&str] = &[
+    "zombie", "husk", "drowned", "zombie_villager", "skeleton", "stray", "bogged", "parched", "wither_skeleton", "creeper", "spider",
+    "cave_spider", "witch", "slime", "magma_cube", "blaze", "ghast", "phantom", "silverfish", "endermite", "vex", "vindicator",
+    "pillager", "evoker", "illusioner", "ravager", "guardian", "elder_guardian", "shulker", "hoglin", "zoglin", "piglin_brute",
+    "breeze", "camel_husk", "zombie_nautilus", "giant", "zombified_piglin",
+];
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CombatConfig {
     /// 攻击距离(格,眼睛沿视线到怪的碰撞箱)。原版上限是 3,但怪在动,服务器那边看到的位置差一点,
     /// 实测按 3 打 Grim 会报 3.03~3.07 的 Reach,所以默认 2.6、最多 2.9
     pub range: f64,
-    /// 只打这些怪(实体 id,如 zombie、minecraft:skeleton),空 = 所有敌对生物
-    pub targets: Vec<String>,
-    /// 空列表时默认的敌对集合里带不带末影人(打它会被围攻)
-    pub include_enderman: bool,
-    /// 空列表时默认的敌对集合里带不带僵尸猪灵(猪灵塔要开)
-    pub include_zombified_piglin: bool,
+    /// 打哪些实体(实体 id,不带 minecraft:;玩家是 player),界面上弹窗勾选
+    pub mobs: Vec<String>,
+    /// 不打起了名字的(命名牌起名的宠物之类)。默认关:有的服务器副本里的怪全带名字
     pub ignore_named: bool,
     pub ignore_tamed: bool,
     pub ignore_baby: bool,
@@ -118,10 +124,8 @@ impl Default for CombatConfig {
     fn default() -> Self {
         Self {
             range: 2.6,
-            targets: Vec::new(),
-            include_enderman: false,
-            include_zombified_piglin: true,
-            ignore_named: true,
+            mobs: DEFAULT_MOBS.iter().map(|s| s.to_string()).collect(),
+            ignore_named: false,
             ignore_tamed: true,
             ignore_baby: false,
             sort: TargetSort::Angle,

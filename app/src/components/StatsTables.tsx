@@ -29,10 +29,9 @@ const List = styled.ul`
     font-size: 13px;
   }
 
-  /* 中文字在行里偏下,图标按格子居中会显得高一点(实测高 1 像素),往下挪 1 像素对齐 */
+  /* 图标占两行:在「名字 + 进度条」整块里上下居中,不是只对着名字那一行 */
   li > i {
-    position: relative;
-    top: 1px;
+    grid-row: 1 / 3;
   }
 
   li b {

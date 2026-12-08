@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { styled } from "@linaria/react";
 import type { AccountConfig, FullAction, KeywordRule, Mode, TargetSort, TimedRule } from "../ipc";
+import { MobPickerField } from "./MobPicker";
 import { Button, Card, CardTitle, Field, Input, Segmented, Select, Switch, Textarea } from "./ui";
 
 const Grid = styled.div`
@@ -119,16 +120,10 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
             <option value={10}>每秒 2 下</option>
           </Select>
         </Field>
-        <Field label="只打这些怪" hint="每行一个实体 id(zombie、skeleton、minecraft:blaze……),不填就打所有敌对生物" wide>
-          <ListInput value={combat.targets} onChange={(v) => setCombat({ targets: v })} placeholder="不填 = 所有敌对生物" />
+        <Field label="打哪些生物" hint="默认所有敌对生物加僵尸猪灵;中立的、动物、玩家要打自己勾" wide>
+          <MobPickerField value={combat.mobs} onChange={(v) => setCombat({ mobs: v })} />
         </Field>
-        <Field label="打僵尸猪灵" hint="不填怪物列表时生效;猪灵塔要开">
-          <Switch checked={combat.include_zombified_piglin} onChange={(v) => setCombat({ include_zombified_piglin: v })} />
-        </Field>
-        <Field label="打末影人" hint="打了会被一群围攻">
-          <Switch checked={combat.include_enderman} onChange={(v) => setCombat({ include_enderman: v })} />
-        </Field>
-        <Field label="不打起了名字的">
+        <Field label="不打起了名字的" hint="用命名牌起过名的宠物之类;有的服务器副本里的怪全带名字,别开">
           <Switch checked={combat.ignore_named} onChange={(v) => setCombat({ ignore_named: v })} />
         </Field>
         <Field label="不打驯服的">

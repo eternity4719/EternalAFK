@@ -62,6 +62,7 @@ fn main() {
             commands::app_info,
             commands::get_views,
             commands::get_config,
+            commands::default_account,
             commands::save_config,
             commands::start,
             commands::stop,

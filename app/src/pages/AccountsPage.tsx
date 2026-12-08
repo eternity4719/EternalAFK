@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { styled } from "@linaria/react";
-import { api, newAccount, type AccountConfig, type BotView, type Mode } from "../ipc";
+import { api, type AccountConfig, type BotView, type Mode } from "../ipc";
 import { direction, duration, num } from "../lib/format";
 import { Button, CardTitle, Dialog, Empty, Field, Input, Meter, Segmented, Tag } from "../components/ui";
 
@@ -294,7 +294,7 @@ function AddDialog({ existing, onClose, onAdd }: { existing: string[]; onClose: 
     if (!/^[A-Za-z0-9_]{1,16}$/.test(n)) return setError("游戏名只能用英文字母、数字、下划线,最多 16 个字");
     if (existing.includes(n.toLowerCase())) return setError("这个号已经加过了");
     try {
-      await onAdd({ ...newAccount(n, password), mode });
+      await onAdd({ ...(await api.defaultAccount()), name: n, password, mode });
       onClose();
     } catch (e) {
       setError(String(e));

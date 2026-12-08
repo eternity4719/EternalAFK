@@ -3,7 +3,7 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use eternal_bot::{
-    config::AppConfig,
+    config::{AccountConfig, AppConfig},
     engine::{Cmd, Engine},
     state::{AccountStats, BotView, LogLine, MapView},
 };
@@ -50,6 +50,12 @@ pub fn get_views(state: State<'_, AppState>) -> Vec<BotView> {
 #[tauri::command]
 pub fn get_config(state: State<'_, AppState>) -> AppConfig {
     state.config.lock().clone()
+}
+
+/// 新号的默认设置(界面加号、「恢复默认」都从这里取,默认值只在内核写一份)
+#[tauri::command]
+pub fn default_account() -> AccountConfig {
+    AccountConfig::default()
 }
 
 #[tauri::command]

@@ -21,7 +21,7 @@ use azalea::{
         Dead, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
         dimensions::EntityDimensions,
         inventory::Inventory,
-        metadata::{AbstractAgeableBaby, AbstractMonster, CustomName, Health, PiglinBaby, Tame, ZoglinBaby, ZombieBaby},
+        metadata::{AbstractAgeableBaby, CustomName, Health, PiglinBaby, Tame, ZoglinBaby, ZombieBaby},
     },
     entity::indexing::EntityIdIndex,
     local_player::WorldHolder,
@@ -55,11 +55,6 @@ const SWEEP_MARGIN: f64 = 0.5;
 /// 怪碰撞箱往里缩一点再瞄,别瞄在边上被插值误差带出去
 const AIM_SHRINK: f64 = 0.1;
 
-/// 默认的敌对生物:带 AbstractMonster 标记的,外加这些不在怪物类目下但会主动打人的
-const EXTRA_HOSTILE: &[&str] = &["slime", "magma_cube", "ghast", "phantom", "shulker", "hoglin", "ender_dragon"];
-
-/// 带 AbstractMonster 标记、但默认不打的(打了会惹一群,或者不该打)
-const PASSIVE_MONSTERS: &[&str] = &["piglin", "piglin_brute", "zombified_piglin", "enderman", "endermite", "creaking", "warden", "wither"];
 
 #[allow(clippy::type_complexity)]
 pub fn combat_tick(
@@ -89,7 +84,6 @@ pub fn combat_tick(
             Option<&CustomName>,
             Option<&Health>,
             Option<&Tame>,
-            Option<&AbstractMonster>,
             (Option<&AbstractAgeableBaby>, Option<&ZombieBaby>, Option<&PiglinBaby>, Option<&ZoglinBaby>),
         ),
         (Without<LocalEntity>, Without<Dead>),
@@ -126,14 +120,15 @@ pub fn combat_tick(
         let chunks = &world.shared.read().chunks;
 
         let mut best: Option<(Entity, Vec3, f64, String)> = None;
-        for (mob, kind, physics, mob_world, name, health, tame, monster, babies) in &mobs {
+        for (mob, kind, physics, mob_world, name, health, tame, babies) in &mobs {
             // 只打这个号自己正在追踪的实体:重生、传送后 ECS 里会残留它已经不追踪的旧实体,
             // 攻击包要填这个号眼里的实体编号,查不到 azalea 就不发包(只打一行警告)
             if mob_world != world_name || index.get_by_ecs_entity(mob).is_none() {
                 continue;
             }
             let id = strip_ns(kind.0.to_str());
-            if !wanted(id, monster.is_some(), combat) {
+            // 打哪些在界面上勾选;别的号自己是 LocalEntity,上面的查询已经排除,勾了玩家也不会打自己挂的号
+            if !combat.mobs.iter().any(|m| strip_ns(m.trim()) == id) {
                 continue;
             }
             if combat.ignore_named && name.is_some_and(|n| n.0.is_some()) {
@@ -285,21 +280,6 @@ pub fn prune_hits(tick: Res<TickCount>, mut bots: Query<&mut CombatState, With<L
         state.prev_reach.retain(|_, (t, _)| now.saturating_sub(*t) < 100);
         state.recent_kills.retain(|t| t.elapsed() < Duration::from_secs(60));
     }
-}
-
-fn wanted(id: &str, monster: bool, combat: &crate::config::CombatConfig) -> bool {
-    if !combat.targets.is_empty() {
-        return combat.targets.iter().any(|t| strip_ns(t.trim()) == id);
-    }
-    match id {
-        "zombified_piglin" => return combat.include_zombified_piglin,
-        "enderman" => return combat.include_enderman,
-        _ => {}
-    }
-    if PASSIVE_MONSTERS.contains(&id) {
-        return false;
-    }
-    monster || EXTRA_HOSTILE.contains(&id)
 }
 
 /// 视线从 eye 射向 aim,和碰撞箱的交点离眼睛多远;眼睛在箱子里返回 0
