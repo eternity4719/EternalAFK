@@ -177,11 +177,12 @@ pub fn combat_tick(
             // 够得着还得看得见:隔着墙、地板的不算,不然追怪时号会为了一只打不着的怪一直站着
             let in_reach = reach <= range && visible(chunks, eye, &bbox.deflate_all(AIM_SHRINK));
             any_in_reach |= in_reach;
-            if !can_swing || reach > range + 1.5 {
+            if reach > range + 1.5 {
                 continue;
             }
             // 正在远离的怪(刚挨了一剑被击退、或者走开)服务器那边比我们看到的还远一两 tick 的路,
-            // 按远离速度多留余量。实测不留的话 Grim 偶尔报 3.02 格的 Reach
+            // 按远离速度多留余量。实测不留的话 Grim 偶尔报 3.02 格的 Reach。
+            // 距离每 tick 都记(不只在能出手时记):剑蓄力要 13 tick,只在出手时记的话上一条早过期了,余量永远是 0
             let receding = state
                 .prev_reach
                 .get(&mob)
@@ -190,6 +191,9 @@ pub fn combat_tick(
                 .unwrap_or(0.0)
                 .max(0.0);
             state.prev_reach.insert(mob, (tick.0, reach));
+            if !can_swing {
+                continue;
+            }
             // 受伤无敌时间里再打没有伤害,只会把它往外推,不打
             if state.hits.get(&mob).is_some_and(|(t, _)| tick.0.saturating_sub(*t) < HURT_COOLDOWN) {
                 continue;
