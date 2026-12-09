@@ -1,6 +1,6 @@
 # 发版:改了 app/src-tauri/tauri.conf.json 的版本号推上来就自动发,不用打标签。
-# 每次推 master 先看这个版本号在 GitHub 上有没有 Release:有就什么都不编;没有就编 Windows exe 和安卓 apk,
-# 建标签 v<版本号>、发布 Release(说明按提交记录自动生成)。
+# 只有改了这个文件的推送才触发;标签 v<版本号> 还不存在就编 Windows exe 和安卓 apk、建标签、发布 Release,存在就什么都不编。
+# 发布说明(更新公告)用 .github/release-notes/v<版本号>.md,没写就按提交记录自动生成;版本号带 -(如 0.2.0-beta.1)发成预发布。
 # 在 Actions 页面手动跑:只编不发,产物在那次运行的 Artifacts 里(试编用)。
 #
 # 安卓签名用官网手机客户端那把,存在仓库 Secrets:
@@ -11,15 +11,17 @@ name: 发版
 on:
   push:
     branches: [master]
+    paths:
+      - app/src-tauri/tauri.conf.json
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# 连着推了几次,只编最新那次
+# 一次只跑一个,后来的排队;不中途取消:发布传附件传到一半被取消,会留下缺附件的 Release
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-${{ github.event_name }}
+  cancel-in-progress: false
 
 jobs:
   version:
@@ -27,113 +29,30 @@ jobs:
     outputs:
       version: ${{ steps.check.outputs.version }}
       build: ${{ steps.check.outputs.build }}
-      release: ${{ steps.check.outputs.release }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(jq -r .version app/src-tauri/tauri.conf.json)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            echo "手动试编 $version,不发布"
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          elif gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "v$version 已经发过,不编"
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "新版本 v$version,编好就发"
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  windows:
-    needs: version
-    if: needs.version.outputs.build == 'true'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      # 工具链按 rust-toolchain.toml 钉的 nightly 装
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: npm ci
-        working-directory: app
-      - run: npx tauri build --no-bundle
-        working-directory: app
-      - name: 改成英文文件名(Release 附件的下载地址里不带中文)
-        shell: pwsh
-        run: Copy-Item "target/release/永恒挂机.exe" "EternalAFK-windows.exe"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: EternalAFK-windows.exe
-
-  android:
-    needs: version
-    if: needs.version.outputs.build == 'true'
-    runs-on: ubuntu-latest
-    env:
-      NDK_VERSION: 30.0.14904198
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - name: 装 NDK(和本机编的同一版)
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
-          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-      - run: rustup target add aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-      - run: npm ci
-        working-directory: app
-      - name: 写签名配置
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mcyyy-key.jks"
-          printf 'storeFile=%s\npassword=%s\nkeyAlias=mcyyy\n' "$RUNNER_TEMP/mcyyy-key.jks" "$KEYSTORE_PASSWORD" > app/src-tauri/gen/android/keystore.properties
-      - run: npx tauri android build --apk --target aarch64
-        working-directory: app
-      - name: 核对签名,改英文文件名
-        run: |
-          apk=app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$apk" | grep "SHA-256"
-          cp "$apk" EternalAFK-android.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android
-          path: EternalAFK-android.apk
-
-  release:
+      release:
     needs: [version, windows, android]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
+      # 只为了拿发布说明
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          path: assets
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.version.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          name: 永恒挂机 v${{ needs.version.outputs.version }}
-          generate_release_notes: true
-          files: |
-            EternalAFK-windows.exe
-            EternalAFK-android.apk
+      - name: 建标签、发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
+        run: |
+          notes=".github/release-notes/$TAG.md"
+          if [ -f "$notes" ]; then body=(--notes-file "$notes"); else body=(--generate-notes); fi
+          case "$TAG" in *-*) pre=(--prerelease) ;; *) pre=() ;; esac
+          # 网页上手动建过同名草稿:附件传上去、说明换掉、转正式
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" assets/* --clobber
+            gh release edit "$TAG" --draft=false --target "$GITHUB_SHA" --title "永恒挂机 $TAG" "${pre[@]}" $([ -f "$notes" ] && echo --notes-file "$notes")
+          else
+            gh release create "$TAG" assets/* --target "$GITHUB_SHA" --title "永恒挂机 $TAG" "${body[@]}" "${pre[@]}"
+          fi
+          gh release view "$TAG" --json url,assets --jq '.url + " " + ([.assets[].name] | join(", "))'
