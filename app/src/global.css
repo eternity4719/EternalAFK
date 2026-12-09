@@ -74,6 +74,8 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
+  /* 手机上只许滑动,不许双指缩放、双击放大(index.html 的 viewport 也禁了,这里给不认 viewport 的浏览器兜底) */
+  touch-action: pan-x pan-y;
   background:
     radial-gradient(1200px 600px at 85% -10%, rgba(45, 212, 191, 0.08), transparent 60%),
     radial-gradient(900px 500px at -10% 110%, rgba(14, 165, 233, 0.07), transparent 60%),
