@@ -162,6 +162,13 @@ pub struct CombatConfig {
     pub weapon_keep_percent: u32,
 }
 
+impl CombatConfig {
+    /// 弓、弩的射程(近, 远):两个数填反了就对调,不然一只都不射
+    pub fn ranged_span(&self) -> (f64, f64) {
+        (self.ranged_min.min(self.ranged_max), self.ranged_min.max(self.ranged_max))
+    }
+}
+
 impl Default for CombatConfig {
     fn default() -> Self {
         Self {

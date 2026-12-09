@@ -190,6 +190,7 @@ pub fn combat_tick(
         let mut best: Option<(Entity, Vec3, f64, String)> = None;
         // 弓、弩:射程里看得见的怪(打分, 怪, 瞄的点, 名字),循环完按分数挨个算弹道
         let mut ranged_candidates: Vec<(f64, Entity, Vec3, String)> = Vec::new();
+        let (near, far) = combat.ranged_span();
         for (mob, kind, physics, mob_world, name, health, tame, babies) in &mobs {
             // 只打这个号自己正在追踪的实体:重生、传送后 ECS 里会残留它已经不追踪的旧实体,
             // 攻击包要填这个号眼里的实体编号,查不到 azalea 就不发包(只打一行警告)
@@ -227,7 +228,7 @@ pub fn combat_tick(
             if ranged {
                 // 射程按眼睛到怪中心算;太近的不射(免得被围),太远的射不准
                 let dist = eye.distance_to(center);
-                if dist < combat.ranged_min || dist > combat.ranged_max.max(combat.ranged_min) {
+                if !(near..=far).contains(&dist) {
                     continue;
                 }
                 let Some(point) = visible_point(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) else { continue };

@@ -219,7 +219,7 @@ function Overview({ name, view, combat, onTab }: { name: string; view: BotView |
               <Tag title="服务器给的攻击距离减去设置里的余量">攻击距离 {view.attack_range.toFixed(1)} 格</Tag>
             ) : (
               <Tag>
-                射程 {combat.ranged_min}~{combat.ranged_max} 格
+                射程 {Math.min(combat.ranged_min, combat.ranged_max)}~{Math.max(combat.ranged_min, combat.ranged_max)} 格
               </Tag>
             )}
             <span style={{ flex: 1 }} />
