@@ -15,6 +15,7 @@ use azalea::{
     Client, Event,
     account::Account,
     auto_reconnect::{AutoReconnectDelay, InternalReconnectAfter},
+    join::CreateConnectionTask,
     ecs::{entity::Entity, world::World},
     entity::inventory::Inventory,
     inventory::{CloseContainerEvent, ContainerClickEvent, SetSelectedHotbarSlotEvent},
@@ -229,10 +230,22 @@ async fn handle_bot(bot: Client, event: Event, settings: BotSettings) -> anyhow:
         }
         Event::ConnectionFailed(e) => {
             shared.log(name, "warn", format!("连不上服务器:{e}"));
-            shared.view_mut(name, |v| {
-                v.status = Status::Reconnecting;
-                v.status_text = format!("连不上服务器:{e}");
+            let reconnect = bot.get_component::<AutoReconnectDelay>().map(|d| d.delay);
+            shared.view_mut(name, |v| match reconnect {
+                Some(d) => {
+                    v.status = Status::Reconnecting;
+                    v.status_text = format!("{} 秒后重连 · 连不上服务器:{e}", d.as_secs());
+                }
+                // 已经点了下线,不会再连
+                None => {
+                    v.status = Status::Offline;
+                    v.status_text = format!("连不上服务器:{e}");
+                }
             });
+            if reconnect.is_some() {
+                let delay = random_delay(&shared_cfg_range(&bot));
+                bot.ecs.write().entity_mut(bot.entity).insert(AutoReconnectDelay::new(delay));
+            }
         }
         _ => {}
     }
@@ -494,6 +507,8 @@ fn stop_one(state: &EngineState, clients: &mut HashMap<String, Client>, name: &s
         if let Ok(mut e) = ecs.get_entity_mut(client.entity) {
             e.remove::<AutoReconnectDelay>();
             e.remove::<InternalReconnectAfter>();
+            // 还在连(TCP 没建好)时 disconnect 管不到,得把连接任务也掐掉,不然连上了照样登进去
+            e.remove::<CreateConnectionTask>();
         }
     }
     client.disconnect();
