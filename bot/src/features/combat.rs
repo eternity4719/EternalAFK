@@ -106,6 +106,13 @@ pub fn combat_tick(
                 continue;
             }
         }
+        // 手上东西换了种类,服务器那边蓄力从头算。放在下面几个暂停前面:吃东西、钓鱼时手上换过,
+        // 换回剑的那一 tick 也要从头算,不然第一下没蓄力,只有两成伤害
+        let held = items::item_id(&inv.inventory_menu.slots()[HOTBAR_START + inv.selected_hotbar_slot as usize]);
+        if held != state.held_kind {
+            state.held_kind = held;
+            state.charge_since = tick.0;
+        }
         let cfg = settings.cfg();
         if cfg.mode != Mode::Farm {
             state.target_name.clear();
@@ -119,11 +126,6 @@ pub fn combat_tick(
             continue;
         }
         // 等蓄力满再打:有攻击冷却的服务器上没蓄满伤害很低;1.8 攻击手感的服务器蓄满只要 1 tick,不影响出手
-        let held = items::item_id(&inv.inventory_menu.slots()[HOTBAR_START + inv.selected_hotbar_slot as usize]);
-        if held != state.held_kind {
-            state.held_kind = held;
-            state.charge_since = tick.0;
-        }
         let can_swing = tick.0.saturating_sub(state.last_attack) >= combat.interval_ticks.max(1) as u64 && state.charged(tick.0);
 
         let eye = pos.up(dims.eye_height as f64);
