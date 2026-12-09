@@ -46,6 +46,14 @@ pub fn quit(app: &AppHandle) {
     });
 }
 
+/// 几个号在挂(在线、在连、等着重连都算)。保活服务定时问一下:没有号在挂就放掉唤醒锁,不白白耗电
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_mcyyy_eternal_1afk_AfkService_nativeActiveCount(_env: *mut std::ffi::c_void, _class: *mut std::ffi::c_void) -> i32 {
+    let Some(app) = APP.get() else { return 0 };
+    let Some(state) = app.try_state::<AppState>() else { return 0 };
+    state.engine.shared.views.read().values().filter(|v| v.status != eternal_bot::state::Status::Offline).count() as i32
+}
+
 /// 通知栏上点「退出」(AfkService.nativeQuit)
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_mcyyy_eternal_1afk_AfkService_nativeQuit(_env: *mut std::ffi::c_void, _class: *mut std::ffi::c_void) {

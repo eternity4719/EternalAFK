@@ -9,18 +9,29 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 
 /**
- * 挂机保活:前台服务 + 常驻通知 + 不让 CPU 睡的唤醒锁。
+ * 挂机保活:前台服务 + 常驻通知 + 不让 CPU 睡的唤醒锁。唤醒锁只在有号在挂时拿着(每 15 秒问一次 Rust),
+ * 一个号都没上线就放掉,不白白耗电;通知上顺便显示几个号在挂。
  *
  * 挂机的号跑在 Rust 那边的线程里,和界面无关;只要进程活着、CPU 不睡,锁屏、切走、从最近任务里划掉都照样挂。
  * 通知上的「退出」(或设置页的「退出」)才真的结束进程:交给 Rust 先让号下线、统计落盘再结束。
  * 界面全没了进程不退,是 Rust 那边 android.rs 拦的。
  */
 class AfkService : Service() {
-    private var wakeLock: PowerManager.WakeLock? = null
+    private lateinit var wakeLock: PowerManager.WakeLock
+    private val handler = Handler(Looper.getMainLooper())
+    private var active = -1
+    private val poll = object : Runnable {
+        override fun run() {
+            refresh()
+            handler.postDelayed(this, 15_000)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -29,16 +40,26 @@ class AfkService : Service() {
         channel.setShowBadge(false)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            startForeground(ID, notification(0), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
-            startForeground(ID, notification())
+            startForeground(ID, notification(0))
         }
-        wakeLock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "EternalAFK::afk")
-            .apply {
-                setReferenceCounted(false)
-                acquire()
-            }
+        wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "EternalAFK::afk")
+        wakeLock.setReferenceCounted(false)
+        handler.post(poll)
+    }
+
+    /** 有号在挂才拿唤醒锁;数量变了就更新通知 */
+    private fun refresh() {
+        val count = try {
+            nativeActiveCount()
+        } catch (e: UnsatisfiedLinkError) {
+            0
+        }
+        if (count == active) return
+        active = count
+        if (count > 0) wakeLock.acquire() else if (wakeLock.isHeld) wakeLock.release()
+        getSystemService(NotificationManager::class.java).notify(ID, notification(count))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -57,13 +78,14 @@ class AfkService : Service() {
     }
 
     override fun onDestroy() {
-        wakeLock?.release()
+        handler.removeCallbacks(poll)
+        if (wakeLock.isHeld) wakeLock.release()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun notification(): Notification {
+    private fun notification(active: Int): Notification {
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -76,7 +98,7 @@ class AfkService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_afk)
-            .setContentTitle("永恒挂机正在运行")
+            .setContentTitle(if (active > 0) "永恒挂机:$active 个号在挂机" else "永恒挂机:没有号在线")
             .setContentText("锁屏、切到别的应用都会接着挂。点这里回到程序")
             .setContentIntent(open)
             .setOngoing(true)
@@ -92,6 +114,9 @@ class AfkService : Service() {
         /** Rust 那边 android.rs 里实现 */
         @JvmStatic
         private external fun nativeQuit()
+
+        @JvmStatic
+        private external fun nativeActiveCount(): Int
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, AfkService::class.java))
