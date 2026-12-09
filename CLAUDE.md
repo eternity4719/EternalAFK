@@ -16,8 +16,9 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
   `app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`(约 37 MB,只编 arm64)。
   先设环境变量 `ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk`、`NDK_HOME=<SDK>\ndk\30.0.14904198`、
   `JAVA_HOME=C:\Users\Administrator\.jdks\ms-21.0.11`,Gradle 要走代理(`GRADLE_OPTS` 带 127.0.0.1:7890)。全量约 8 分钟。
-  **签名 `gen/android/eternal-afk.jks` + `keystore.properties`(密码在里面)只在本机、不进仓库**(公开库);丢了玩家就没法覆盖升级,
-  靠 restic 备份 D:\projects。安卓专有的保活(前台服务 + 唤醒锁 + 电池白名单)在 `gen/android/.../AfkService.kt`、`MainActivity.kt`。
+  **签名用官网手机客户端那把**(用户 2026-12-09 定):`gen/android/keystore.properties` 直接指向
+  `D:\projects\FoldCraftLauncher\mcyyy-key.jks`(别名 mcyyy,密码在 FCL 的 README-mcyyy.md),那边私有库里有备份;
+  keystore.properties 不进本仓库(公开库,里面有密码),换电脑编要照这个重写一份。安卓专有的保活(前台服务 + 唤醒锁 + 电池白名单)在 `gen/android/.../AfkService.kt`、`MainActivity.kt`。
 - 工具链钉在 `nightly-2026-03-27`(Azalea 0.16 用了 generic_const_exprs 等 nightly 特性),别换浮动 nightly。
 - 本机编译限 6 线程、空闲优先级(全局规矩);全量 release 约 3 分钟,增量 1 分钟。
 - npm 默认镜像 npmmirror 同步慢,装不上就 `--registry=https://registry.npmjs.org/`(走代理)。
