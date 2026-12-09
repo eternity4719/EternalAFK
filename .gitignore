@@ -7,3 +7,5 @@ node_modules/
 # Tauri 每次编译自动生成的权限说明;安卓工程 gen/android 要提交(保活服务、清单是手改的),签名文件在它自己的 .gitignore 里排除
 /app/src-tauri/gen/schemas
 /scripts/icon-1024.png
+/scripts/icon-android-*.png
+/scripts/icon-manifest.json

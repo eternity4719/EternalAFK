@@ -19,6 +19,10 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
   **签名用官网手机客户端那把**(用户 2026-12-09 定):`gen/android/keystore.properties` 直接指向
   `D:\projects\FoldCraftLauncher\mcyyy-key.jks`(别名 mcyyy,密码在 FCL 的 README-mcyyy.md),那边私有库里有备份;
   keystore.properties 不进本仓库(公开库,里面有密码),换电脑编要照这个重写一份。安卓专有的保活(前台服务 + 唤醒锁 + 电池白名单)在 `gen/android/.../AfkService.kt`、`MainActivity.kt`。
+- **自动发版**:`.github/workflows/release.yml`,推 `v*` 标签就在 GitHub 上编 Windows exe + 安卓 apk,挂到草稿 Release。
+  安卓签名放仓库 Secrets(`ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD`,用户 2026-12-09 选的全自动方案)。
+- 图标:`python scripts/gen-icon.py && cd app && npx tauri icon ../scripts/icon-manifest.json`,出电脑版各尺寸和安卓自适应图标
+  (底、前景分开,前景按 432px 整数倍出,别让 tauri 缩糊);它顺带出的 `icons/icon.icns` 改动和 `icons/ios/` 丢掉。
 - 工具链钉在 `nightly-2026-03-27`(Azalea 0.16 用了 generic_const_exprs 等 nightly 特性),别换浮动 nightly。
 - 本机编译限 6 线程、空闲优先级(全局规矩);全量 release 约 3 分钟,增量 1 分钟。
 - npm 默认镜像 npmmirror 同步慢,装不上就 `--registry=https://registry.npmjs.org/`(走代理)。
