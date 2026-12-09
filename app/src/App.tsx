@@ -116,6 +116,12 @@ export default function App() {
         onServerClick={() => openUrl(SITE)}
       />
       <Main>
+        {info?.broken_config && page === "accounts" && (
+          <Notice>
+            配置文件读不出来(可能是手改时打错了,或者用旧版程序打开了新版的配置),先用了默认设置。原来的文件改名成 {info.broken_config}
+            留在数据文件夹里,修好后改回 config.json 再重开程序就能恢复。
+          </Notice>
+        )}
         {info?.password_lost && page === "accounts" && (
           <Notice>这份配置是从别的电脑拷过来的,密码是按原来那台电脑加密的,这里解不开。请在每个号的「设置」里重新填一下登录密码。</Notice>
         )}

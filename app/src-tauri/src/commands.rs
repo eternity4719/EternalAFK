@@ -21,6 +21,8 @@ pub struct AppState {
     pub dir: PathBuf,
     /// 配置是从别的电脑拷过来的,密码解不开
     pub password_lost: bool,
+    /// 配置文件坏了,原文件改名成这个留着
+    pub broken_config: Option<String>,
     /// 微软登录:要到了登录码、还没开始等的那一份
     pub ms_code: Mutex<Option<DeviceCodeResponse>>,
     /// 微软登录:正在等玩家登录的任务,取消时掐掉
@@ -30,9 +32,17 @@ pub struct AppState {
 impl AppState {
     /// 读配置、起引擎
     pub fn new(dir: PathBuf) -> Self {
-        let (config, password_lost) = store::load(&dir);
-        let engine = Engine::start(config.clone(), dir.clone());
-        Self { engine, config: Mutex::new(config), dir, password_lost, ms_code: Mutex::new(None), ms_wait: Mutex::new(None) }
+        let loaded = store::load(&dir);
+        let engine = Engine::start(loaded.config.clone(), dir.clone());
+        Self {
+            engine,
+            config: Mutex::new(loaded.config),
+            dir,
+            password_lost: loaded.password_lost,
+            broken_config: loaded.broken_backup,
+            ms_code: Mutex::new(None),
+            ms_wait: Mutex::new(None),
+        }
     }
 }
 
@@ -77,11 +87,12 @@ pub struct AppInfo {
     version: &'static str,
     data_dir: String,
     password_lost: bool,
+    broken_config: Option<String>,
 }
 
 #[tauri::command]
 pub fn app_info(state: State<'_, AppState>) -> AppInfo {
-    AppInfo { version: env!("CARGO_PKG_VERSION"), data_dir: state.dir.display().to_string(), password_lost: state.password_lost }
+    AppInfo { version: env!("CARGO_PKG_VERSION"), data_dir: state.dir.display().to_string(), password_lost: state.password_lost, broken_config: state.broken_config.clone() }
 }
 
 /// 所有号的实时状态(界面每 0.7 秒拉一次)

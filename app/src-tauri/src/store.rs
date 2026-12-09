@@ -49,27 +49,45 @@ fn writable(dir: &Path) -> bool {
     ok
 }
 
-/// 读配置;没有或坏了就给默认配置。返回(配置, 有没有解不开的密码)
-pub fn load(dir: &Path) -> (AppConfig, bool) {
-    let Ok(text) = std::fs::read_to_string(dir.join(CONFIG_FILE)) else {
-        return (AppConfig::default(), false);
+/// 读出来的配置
+pub struct Loaded {
+    pub config: AppConfig,
+    /// 有解不开的密码(配置是从别的电脑拷过来的)
+    pub password_lost: bool,
+    /// 配置文件坏了(手改打错、旧版程序读新版配置):原文件改名留着的文件名,界面上提示
+    pub broken_backup: Option<String>,
+}
+
+/// 读配置;没有就给默认配置。坏了也给默认配置,但先把原文件改名留着,不然下一次保存就把原来的号全覆盖了
+pub fn load(dir: &Path) -> Loaded {
+    let mut loaded = Loaded { config: AppConfig::default(), password_lost: false, broken_backup: None };
+    let path = dir.join(CONFIG_FILE);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return loaded;
     };
-    let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&text) else {
-        return (AppConfig::default(), false);
+    let mut cfg = match serde_json::from_str::<AppConfig>(&text) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let backup = format!("{CONFIG_FILE}.bad-{secs}");
+            tracing::warn!("配置文件读不了({e}),改名成 {backup} 留着,先用默认配置");
+            loaded.broken_backup = std::fs::rename(&path, dir.join(&backup)).ok().map(|_| backup);
+            return loaded;
+        }
     };
-    let mut lost = false;
     for account in &mut cfg.accounts {
         if let Some(enc) = account.password.strip_prefix(ENC_PREFIX) {
             match STANDARD.decode(enc).ok().and_then(|b| unprotect(&b)) {
                 Some(plain) => account.password = plain,
                 None => {
                     account.password.clear();
-                    lost = true;
+                    loaded.password_lost = true;
                 }
             }
         }
     }
-    (cfg, lost)
+    loaded.config = cfg;
+    loaded
 }
 
 pub fn save(dir: &Path, cfg: &AppConfig) -> Result<(), String> {

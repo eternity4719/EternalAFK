@@ -210,6 +210,8 @@ export interface AppInfo {
   version: string;
   data_dir: string;
   password_lost: boolean;
+  /** 配置文件坏了,原文件改名成这个留在数据文件夹里(没坏是 null) */
+  broken_config: string | null;
 }
 
 export const api = {
