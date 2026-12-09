@@ -152,10 +152,12 @@ pub fn auto_weapon(
             continue;
         }
         let keep = cfg.combat.weapon_keep_percent;
+        let kind = cfg.combat.weapon;
         let slots = inv.inventory_menu.slots();
+        // 按「用什么打」挑:近战挑最好的剑斧,弓、弩只认对应的那一种
         let usable = |i: usize| {
             let s = &slots[i];
-            let score = items::weapon_score(s);
+            let score = items::weapon_score_for(s, kind);
             (score > 0 && items::durability_percent(s) >= keep.max(1)).then_some(score)
         };
         let held = HOTBAR_START + inv.selected_hotbar_slot as usize;
@@ -163,7 +165,7 @@ pub fn auto_weapon(
         let best_main = (MAIN_START..HOTBAR_START).filter_map(|i| usable(i).map(|s| (i, s))).max_by_key(|&(_, s)| s);
         let held_score = usable(held).unwrap_or(0);
         // 手上是武器但已经低于耐久保护:能换(开了自动换武器、有别的能用的)就换,换不了就停手
-        let worn = items::weapon_score(&slots[held]) > 0 && held_score == 0;
+        let worn = items::weapon_score_for(&slots[held], kind) > 0 && held_score == 0;
         let replaceable = cfg.combat.auto_weapon && (best_hotbar.is_some() || best_main.is_some());
         combat.weapon_worn = worn && !replaceable;
         if combat.weapon_worn {

@@ -2,10 +2,13 @@
 //!
 //! - 每 tick 最多打一只(原版一次点击只打准星对着的那一个实体);
 //! - 只打看得见的(从眼睛到怪的视线不能被方块挡住,和原版准星取目标一样用方块轮廓判);
-//! - 默认 2.6 格以内(眼睛沿视线到怪碰撞箱的距离)。原版上限 3,但怪在动、会被击退,服务器那边的位置比我们看到的
-//!   远一两 tick 的路,按 3 打 Grim 会报 Reach;正在远离的、可能被横扫击退的再多留余量;
+//! - 按服务器给的攻击距离(原版 3,修为、装备会加)减去余量(默认 0.4)打,眼睛沿视线到怪碰撞箱的距离。怪在动、会被击退,
+//!   服务器那边的位置比我们看到的远一两 tick 的路,按满距离打 Grim 会报 Reach;正在远离的、可能被横扫击退的再多留余量;
 //! - 先转头再出手:这一 tick 把视角转向目标,攻击包 azalea 排到下一 tick 发,服务器收到攻击时最近一次视角正对着它;
 //! - 出手后挥手(azalea 的攻击自带);吃东西、用物品时不打。
+//!
+//! 弓、弩(练 mcMMO 箭术、弩术)走另一条路:射程里看得见的怪按原版箭的弹道算仰角(见 ranged.rs),弹道上没方块挡着才射;
+//! 弓按住右键拉满再松手,弩按住装填、松手,装好了对准再右键射。
 //!
 //! 怪各自有 10 tick 受伤无敌时间,这段时间里不打它(没伤害,只会把它往外推),范围里有别的怪就轮着打。
 
@@ -35,19 +38,29 @@ use azalea::{
     core::{attribute_modifier_operation::AttributeModifierOperation, entity_id::MinecraftEntityId},
     registry::builtin::Attribute,
 };
+use azalea::{
+    core::{direction::Direction, position::BlockPos},
+    interact::BlockStatePredictionHandler,
+    packet::game::SendGamePacketEvent,
+    protocol::packets::game::{ServerboundPlayerAction, s_player_action::Action},
+};
 use azalea_inventory::components::AttributeModifier;
 use tracing::debug;
 
 use crate::{
-    config::{Mode, TargetSort},
-    items::{self, HOTBAR_START, strip_ns},
-    runtime::{BotSettings, CombatState, EatState, TickCount},
+    config::{Mode, TargetSort, WeaponKind},
+    features::ranged,
+    items::{self, HOTBAR_START, MAIN_START, OFFHAND, strip_ns},
+    runtime::{Alerts, BotSettings, CombatState, EatState, TickCount, use_held_item},
     state::Shared,
 };
 
 /// 受伤无敌时间(tick):这段时间内再打同一只只算超出上一下的伤害(同一把武器就是零),只会把它击退。
 /// 原版是 10,多算一 tick 抵两边的时差
 const HURT_COOLDOWN: u64 = 11;
+
+/// 弓、弩射过的怪这么多 tick 内不再射(箭在路上飞、受伤无敌),射别的
+const ARROW_COOLDOWN: u64 = 20;
 
 /// 打过的怪旁边的怪,这么多 tick 内可能被横扫击退了,打它们要多留余量
 const SWEEP_TICKS: u64 = 6;
@@ -73,6 +86,8 @@ pub fn combat_tick(
             &mut CombatState,
             &EatState,
             &EntityIdIndex,
+            &mut Alerts,
+            &mut BlockStatePredictionHandler,
         ),
         (With<LocalEntity>, Without<Dead>),
     >,
@@ -92,9 +107,10 @@ pub fn combat_tick(
     mut attacks: MessageWriter<AttackEvent>,
     mut gotos: MessageWriter<GotoEvent>,
     mut stops: MessageWriter<StopPathfindingEvent>,
+    mut commands: Commands,
     shared: Res<Shared>,
 ) {
-    for (bot, settings, pos, dims, mut look, world_name, world, inv, mut state, eat, index) in &mut bots {
+    for (bot, settings, pos, dims, mut look, world_name, world, inv, mut state, eat, index, mut alerts, mut prediction) in &mut bots {
         // 一 tick 跳了 8 格以上 = 被传送了,追怪的中心点作废,按新位置重定
         let teleported = state.last_pos.is_some_and(|p| p.distance_to(**pos) > 8.0);
         state.last_pos = Some(**pos);
@@ -112,9 +128,16 @@ pub fn combat_tick(
         if held != state.held_kind {
             state.held_kind = held;
             state.charge_since = tick.0;
+            // 换了手上的东西,服务器那边拉弓 / 装填也断了
+            state.draw_since = None;
+            state.aimed_at = None;
         }
         let cfg = settings.cfg();
         if cfg.mode != Mode::Farm {
+            // 拉着弓换了挂机方式:松手,不然服务器那边一直拉着弓(走路变慢)
+            if state.draw_since.take().is_some() {
+                release_use_item(&mut commands, bot);
+            }
             state.target_name.clear();
             stop_chase(bot, &mut state, false, &mut stops);
             continue;
@@ -124,6 +147,23 @@ pub fn combat_tick(
         if eat.active() || inv.container_menu.is_some() || state.weapon_worn {
             stop_chase(bot, &mut state, true, &mut stops);
             continue;
+        }
+        // 弓、弩:手上得是对的武器(自动换武器会换上),还得有箭;箭用完了停手提示(装好的弩还能射这一发)
+        let ranged = combat.weapon.ranged();
+        let held_stack = &inv.inventory_menu.slots()[HOTBAR_START + inv.selected_hotbar_slot as usize];
+        if ranged {
+            let name = if combat.weapon == WeaponKind::Bow { "弓" } else { "弩" };
+            if items::weapon_score_for(held_stack, combat.weapon) == 0 {
+                if !combat.auto_weapon {
+                    alerts.push(format!("手上不是{name},拿上{name}或者打开自动换武器"));
+                }
+                continue;
+            }
+            let arrows = inv.inventory_menu.slots()[MAIN_START..=OFFHAND].iter().any(items::is_arrow);
+            if !arrows && !items::crossbow_loaded(held_stack) {
+                alerts.push("没有箭了,停手");
+                continue;
+            }
         }
         // 等蓄力满再打:有攻击冷却的服务器上没蓄满伤害很低;1.8 攻击手感的服务器蓄满只要 1 tick,不影响出手
         let can_swing = tick.0.saturating_sub(state.last_attack) >= combat.interval_ticks.max(1) as u64 && state.charged(tick.0);
@@ -145,6 +185,8 @@ pub fn combat_tick(
         let mut any_in_reach = false;
 
         let mut best: Option<(Entity, Vec3, f64, String)> = None;
+        // 弓、弩:射程里看得见的怪(打分, 怪, 瞄的点, 名字),循环完按分数挨个算弹道
+        let mut ranged_candidates: Vec<(f64, Entity, Vec3, String)> = Vec::new();
         for (mob, kind, physics, mob_world, name, health, tame, babies) in &mobs {
             // 只打这个号自己正在追踪的实体:重生、传送后 ECS 里会残留它已经不追踪的旧实体,
             // 攻击包要填这个号眼里的实体编号,查不到 azalea 就不发包(只打一行警告)
@@ -178,6 +220,28 @@ pub fn combat_tick(
                 if feet.distance_to(anchor_pos) <= radius && nearest.is_none_or(|(_, n)| d < n) {
                     nearest = Some((feet, d));
                 }
+            }
+            if ranged {
+                // 射程按眼睛到怪中心算;太近的不射(免得被围),太远的射不准
+                let dist = eye.distance_to(center);
+                if dist < combat.ranged_min || dist > combat.ranged_max.max(combat.ranged_min) {
+                    continue;
+                }
+                let Some(point) = visible_point(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) else { continue };
+                any_in_reach = true;
+                // 刚射过的先不射(箭在路上、受伤无敌),正在瞄的那只除外
+                let aiming = state.aimed_at.is_some_and(|(m, _)| m == mob);
+                if !aiming && state.hits.get(&mob).is_some_and(|(t, _)| tick.0.saturating_sub(*t) < ARROW_COOLDOWN) {
+                    continue;
+                }
+                let score = match combat.sort {
+                    TargetSort::Angle => angle_to(&look, eye, point),
+                    TargetSort::Nearest => dist,
+                    TargetSort::LowestHealth => health.map(|h| h.0 as f64).unwrap_or(20.0),
+                };
+                // 正在瞄的那只优先,别瞄到一半换目标
+                ranged_candidates.push((if aiming { f64::MIN } else { score }, mob, point, id.to_owned()));
+                continue;
             }
             // 沿视线到碰撞箱的距离(眼睛在箱子里算 0),先按中心粗算,远的不用细看
             let Some(center_reach) = reach_along(&bbox, eye, center) else { continue };
@@ -231,9 +295,36 @@ pub fn combat_tick(
             }
         }
 
-        // 追怪:够得着就站住打,够不着就走过去,半径里没怪了走回中心
-        if chase_step(bot, &mut state, **pos, anchor, nearest, any_in_reach, tick.0, &mut gotos, &mut stops) {
+        // 追怪:够得着就站住打,够不着就走过去,半径里没怪了走回中心。
+        // 拉着弓不能走(原版拉弓会减速,我们走路不减速,服务器那边算的移动会对不上)
+        if ranged && state.draw_since.is_some() {
+            stop_chase(bot, &mut state, true, &mut stops);
+        } else if chase_step(bot, &mut state, **pos, anchor, nearest, any_in_reach, tick.0, &mut gotos, &mut stops) {
             // 刚喊停,这一 tick 还在走:先别转头出手(边走边转头,服务器那边算的移动会对不上)
+            continue;
+        }
+
+        if ranged {
+            // 按分数挨个算弹道,前几只都被挡住就这 tick 不射
+            ranged_candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let speed = if combat.weapon == WeaponKind::Bow { ranged::BOW_SPEED } else { ranged::CROSSBOW_SPEED };
+            let shot = ranged_candidates
+                .into_iter()
+                .take(5)
+                .find_map(|(_, mob, point, id)| ranged::aim(chunks, eye, point, speed).map(|aim| (mob, aim, id)));
+            match &shot {
+                Some((_, _, id)) => state.target_name.clone_from(id),
+                None if !state.chasing => state.target_name.clear(),
+                None => {}
+            }
+            let fired =shoot(bot, combat.weapon, held_stack, shot, &mut look, &mut state, &mut commands, &mut prediction, tick.0);
+            if let Some((target, id)) = fired {
+                state.hits.insert(target, (tick.0, id.clone()));
+                state.last_hit_at = Some(Instant::now());
+                state.idle_fired = false;
+                state.target_name = id;
+                shared.stats_mut(&settings.name, |s| s.attacks += 1);
+            }
             continue;
         }
 
@@ -259,6 +350,86 @@ pub fn combat_tick(
         }
         shared.stats_mut(&settings.name, |s| s.attacks += 1);
     }
+}
+
+/// 弓、弩这一 tick 做什么,射出去了返回(射的哪只, 名字)。
+///
+/// - 弓:有目标就对准、按下右键开始拉;拉着的时候每 tick 跟着目标转;拉满(21 tick)而且上一 tick 已经对准了,松手。
+///   服务器松手时按上一次收到的视角定方向,所以先对准一 tick 再松;拉着弓没目标就一直拉着等。
+/// - 弩:没装箭就按住右键装填(不用目标),装好松手;装好了有目标就对准一 tick,再按右键射(射的包带视角)。
+#[allow(clippy::too_many_arguments)]
+fn shoot(
+    bot: Entity,
+    weapon: WeaponKind,
+    held: &azalea_inventory::ItemStack,
+    shot: Option<(Entity, LookDirection, String)>,
+    look: &mut LookDirection,
+    state: &mut CombatState,
+    commands: &mut Commands,
+    prediction: &mut BlockStatePredictionHandler,
+    now: u64,
+) -> Option<(Entity, String)> {
+    // 上一 tick 已经对准这只了(服务器手里的视角就是对准它的)
+    let aimed = |state: &CombatState, target: Entity| state.aimed_at.is_some_and(|(m, t)| m == target && t < now);
+    if weapon == WeaponKind::Crossbow && !items::crossbow_loaded(held) {
+        match state.draw_since {
+            // 刚松手装填或者刚射完,物品状态要等服务器同步过来,隔几 tick 再按
+            None if now.saturating_sub(state.last_attack) >= 5 => {
+                use_held_item(commands, bot, prediction, look, false);
+                state.draw_since = Some(now);
+            }
+            Some(since) if now.saturating_sub(since) >= ranged::CROSSBOW_LOAD_TICKS => {
+                release_use_item(commands, bot);
+                state.draw_since = None;
+                state.last_attack = now;
+            }
+            _ => {}
+        }
+        return None;
+    }
+    let Some((target, aim, id)) = shot else {
+        // 没目标:弓拉着就拉着等(松手会白射一箭)
+        state.aimed_at = None;
+        return None;
+    };
+    if weapon == WeaponKind::Crossbow {
+        if !aimed(state, target) {
+            *look = aim;
+            state.aimed_at = Some((target, now));
+            return None;
+        }
+        *look = aim;
+        use_held_item(commands, bot, prediction, look, false);
+        state.aimed_at = None;
+        state.last_attack = now;
+        return Some((target, id));
+    }
+    // 弓
+    let Some(since) = state.draw_since else {
+        *look = aim;
+        use_held_item(commands, bot, prediction, look, false);
+        state.draw_since = Some(now);
+        state.aimed_at = Some((target, now));
+        return None;
+    };
+    if now.saturating_sub(since) >= ranged::BOW_FULL_TICKS && aimed(state, target) {
+        release_use_item(commands, bot);
+        state.draw_since = None;
+        state.aimed_at = None;
+        state.last_attack = now;
+        return Some((target, id));
+    }
+    *look = aim;
+    state.aimed_at = Some((target, now));
+    None
+}
+
+/// 松开右键(弓射出去、弩装填完):和原版一样发「松开使用物品」
+fn release_use_item(commands: &mut Commands, bot: Entity) {
+    commands.trigger(SendGamePacketEvent::new(
+        bot,
+        ServerboundPlayerAction { action: Action::ReleaseUseItem, pos: BlockPos::default(), direction: Direction::Down, seq: 0 },
+    ));
 }
 
 /// 有怪死了(服务器广播实体事件 3 = 死亡):最近 3 秒内打过它的号里最后出手的那个记一次击杀。

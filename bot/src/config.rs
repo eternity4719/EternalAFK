@@ -93,6 +93,25 @@ pub enum Mode {
     Fish,
 }
 
+/// 刷怪用什么打
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WeaponKind {
+    /// 剑、斧这些,贴身打
+    Melee,
+    /// 弓:拉满再射(mcMMO 箭术)
+    Bow,
+    /// 弩:装填再射(mcMMO 弩术)
+    Crossbow,
+}
+
+impl WeaponKind {
+    /// 用远程武器(弓、弩)
+    pub fn ranged(self) -> bool {
+        self != WeaponKind::Melee
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TargetSort {
@@ -114,6 +133,11 @@ pub const DEFAULT_MOBS: &[&str] = &[
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CombatConfig {
+    /// 用什么打:近战,或者弓、弩隔着一段距离射
+    pub weapon: WeaponKind,
+    /// 弓、弩射多远的怪(格,眼睛到怪中心):太近的不射(免得被围),越远 mcMMO 给的经验越多,太远射不准
+    pub ranged_min: f64,
+    pub ranged_max: f64,
     /// 攻击距离余量(格):实际按「服务器给的攻击距离 - 这个数」打(眼睛沿视线到怪的碰撞箱)。
     /// 服务器给的距离是玩家的 entity_interaction_range 属性(原版 3,有的服务器修为、装备会加),从属性包里读。
     /// 怪在动,服务器那边看到的位置差一点,实测按满距离打 Grim 会报超出 0.03~0.07 的 Reach,默认留 0.4(原版就是 2.6)
@@ -141,6 +165,9 @@ pub struct CombatConfig {
 impl Default for CombatConfig {
     fn default() -> Self {
         Self {
+            weapon: WeaponKind::Melee,
+            ranged_min: 8.0,
+            ranged_max: 24.0,
             range_margin: 0.4,
             mobs: DEFAULT_MOBS.iter().map(|s| s.to_string()).collect(),
             ignore_named: false,

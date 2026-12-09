@@ -49,10 +49,16 @@ export const web = {
 
 export type Mode = "idle" | "farm" | "fish";
 export type TargetSort = "angle" | "nearest" | "lowest_health";
+export type WeaponKind = "melee" | "bow" | "crossbow";
 export type FullAction = "stop" | "drop_junk" | "command";
 export type Status = "offline" | "connecting" | "online" | "reconnecting";
 
 export interface CombatConfig {
+  /** 用什么打:近战,或者弓、弩隔着一段距离射 */
+  weapon: WeaponKind;
+  /** 弓、弩射多远的怪(格) */
+  ranged_min: number;
+  ranged_max: number;
   /** 攻击距离余量:按服务器给的攻击距离减去它打 */
   range_margin: number;
   /** 打哪些实体(实体 id;玩家是 player) */

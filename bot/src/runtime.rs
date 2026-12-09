@@ -72,6 +72,10 @@ pub struct CombatState {
     pub last_pos: Option<azalea::Vec3>,
     /// 手上的武器低于耐久保护、又没别的可换(auto_weapon 算):刷怪停手,免得打碎
     pub weapon_worn: bool,
+    /// 弓、弩:开始拉弓 / 装填的 tick(按着右键);松手、换了手上的东西就清掉
+    pub draw_since: Option<u64>,
+    /// 弓、弩:哪一 tick 把视角对准了哪只怪。松手射箭时服务器按上一次收到的视角算方向,要先对准一 tick 再松
+    pub aimed_at: Option<(azalea::ecs::entity::Entity, u64)>,
 }
 
 impl CombatState {

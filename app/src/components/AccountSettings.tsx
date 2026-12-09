@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { styled } from "@linaria/react";
-import type { AccountConfig, FullAction, KeywordRule, Mode, TargetSort, TimedRule } from "../ipc";
+import type { AccountConfig, FullAction, KeywordRule, Mode, TargetSort, TimedRule, WeaponKind } from "../ipc";
 import { MicrosoftLogin } from "./MicrosoftLogin";
 import { MobPickerField } from "./MobPicker";
 import { Button, Card, CardTitle, Field, Input, NumberInput, Segmented, Select, Switch, Textarea } from "./ui";
@@ -53,6 +53,12 @@ function ListInput({ value, onChange, placeholder, rows = 3 }: { value: string[]
   );
 }
 
+const WEAPONS: [WeaponKind, string][] = [
+  ["melee", "近战"],
+  ["bow", "弓"],
+  ["crossbow", "弩"],
+];
+
 const MODES: [Mode, string][] = [
   ["farm", "刷怪"],
   ["fish", "钓鱼"],
@@ -103,17 +109,30 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
 
       <Card>
         <CardTitle>刷怪</CardTitle>
-        <Field label="攻击距离余量(格)" hint="按服务器给的攻击距离(原版 3 格,修为、装备会加)少打这么多。怪在动、会被击退,不留余量反作弊会报超距离,默认 0.4">
-          <NumberInput value={combat.range_margin} min={0.1} max={2} step={0.1} onChange={(v) => setCombat({ range_margin: v })} />
+        <Field label="用什么打" hint="弓、弩隔着一段距离射,练箭术、弩术;背包里要有箭,用完了会停手提示">
+          <Segmented value={combat.weapon} options={WEAPONS} onChange={(v) => setCombat({ weapon: v })} />
         </Field>
-        <Field label="出手频率" hint="每下只打一只;有攻击冷却的服务器会自动等蓄力满再打(按服务器给的攻击速度算)">
-          <Select value={combat.interval_ticks} onChange={(e) => setCombat({ interval_ticks: Number(e.target.value) })}>
-            <option value={1}>每秒 20 下(原版连点上限)</option>
-            <option value={2}>每秒 10 下</option>
-            <option value={4}>每秒 5 下</option>
-            <option value={10}>每秒 2 下</option>
-          </Select>
-        </Field>
+        {combat.weapon === "melee" ? (
+          <>
+            <Field label="攻击距离余量(格)" hint="按服务器给的攻击距离(原版 3 格,修为、装备会加)少打这么多。怪在动、会被击退,不留余量反作弊会报超距离,默认 0.4">
+              <NumberInput value={combat.range_margin} min={0.1} max={2} step={0.1} onChange={(v) => setCombat({ range_margin: v })} />
+            </Field>
+            <Field label="出手频率" hint="每下只打一只;有攻击冷却的服务器会自动等蓄力满再打(按服务器给的攻击速度算)">
+              <Select value={combat.interval_ticks} onChange={(e) => setCombat({ interval_ticks: Number(e.target.value) })}>
+                <option value={1}>每秒 20 下(原版连点上限)</option>
+                <option value={2}>每秒 10 下</option>
+                <option value={4}>每秒 5 下</option>
+                <option value={10}>每秒 2 下</option>
+              </Select>
+            </Field>
+          </>
+        ) : (
+          <Field label="射多远(格)" hint="太近的不射(免得被围);越远箭术、弩术经验越多,太远射不准">
+            <NumberInput value={combat.ranged_min} min={2} max={60} onChange={(v) => setCombat({ ranged_min: v })} width={64} />
+            到
+            <NumberInput value={combat.ranged_max} min={4} max={60} onChange={(v) => setCombat({ ranged_max: v })} width={64} />
+          </Field>
+        )}
         <Field label="追着怪打" hint="够不着的怪走过去打,没怪了走回原地(上线时站的位置)。竞技场、副本这类怪满场跑的用;刷怪塔站桩别开">
           <Switch checked={combat.chase} onChange={(v) => setCombat({ chase: v })} />
         </Field>

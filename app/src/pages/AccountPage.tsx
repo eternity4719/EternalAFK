@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { styled } from "@linaria/react";
-import { api, type AccountConfig, type AccountStats, type BotView, type MapView as MapData } from "../ipc";
+import { api, type AccountConfig, type AccountStats, type BotView, type CombatConfig, type MapView as MapData } from "../ipc";
 import { usePoll } from "../hooks";
 import { direction, duration, num, worldName } from "../lib/format";
 import { itemName } from "../lib/items";
@@ -105,7 +105,7 @@ export function AccountPage({
       {/* 服务器给号打开了界面(箱子、菜单):不管在哪个页签都顶在最上面,点完关掉就没了 */}
       {online && view?.menu && <MenuPanel name={name} menu={view.menu} />}
 
-      {tab === "overview" && <Overview name={name} view={view} onTab={setTab} />}
+      {tab === "overview" && <Overview name={name} view={view} combat={account.combat} onTab={setTab} />}
       {tab === "inventory" &&
         (online && view ? (
           <Card>
@@ -153,7 +153,7 @@ function DeleteButton({ onDelete }: { onDelete: () => void }) {
   );
 }
 
-function Overview({ name, view, onTab }: { name: string; view: BotView | undefined; onTab: (t: Tab) => void }) {
+function Overview({ name, view, combat, onTab }: { name: string; view: BotView | undefined; combat: CombatConfig; onTab: (t: Tab) => void }) {
   if (!view || view.status !== "online") {
     return (
       <Two>
@@ -215,7 +215,13 @@ function Overview({ name, view, onTab }: { name: string; view: BotView | undefin
             ) : (
               "手上空着"
             )}
-            <Tag title="服务器给的攻击距离减去设置里的余量">攻击距离 {view.attack_range.toFixed(1)} 格</Tag>
+            {combat.weapon === "melee" ? (
+              <Tag title="服务器给的攻击距离减去设置里的余量">攻击距离 {view.attack_range.toFixed(1)} 格</Tag>
+            ) : (
+              <Tag>
+                射程 {combat.ranged_min}~{combat.ranged_max} 格
+              </Tag>
+            )}
             <span style={{ flex: 1 }} />
             <span>
               {worldName(view.world)} · {view.pos?.map(Math.floor).join(", ")}

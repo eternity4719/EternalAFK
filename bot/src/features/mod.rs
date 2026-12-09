@@ -4,6 +4,7 @@ pub mod automation;
 pub mod combat;
 pub mod debug;
 pub mod fishing;
+pub mod ranged;
 pub mod survival;
 pub mod view;
 pub mod watch;

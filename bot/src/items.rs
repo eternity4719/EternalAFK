@@ -2,10 +2,13 @@
 
 use azalea_inventory::{
     ItemStack,
-    components::{CustomName, Damage, Enchantments, Food, ItemName, Lore, MaxDamage},
+    components::{ChargedProjectiles, CustomName, Damage, Enchantments, Food, ItemName, Lore, MaxDamage},
 };
 
-use crate::state::{ChatSpan, chat_spans};
+use crate::{
+    config::WeaponKind,
+    state::{ChatSpan, chat_spans},
+};
 
 /// 原版玩家背包菜单的格子编号
 pub const MAIN_START: usize = 9;
@@ -115,6 +118,29 @@ pub fn weapon_score(stack: &ItemStack) -> i32 {
     };
     let enchant = if is_enchanted(stack) { 5 } else { 0 };
     kind + material + enchant
+}
+
+/// 按刷怪用的武器种类给分(0 = 不是这种武器):近战照 weapon_score,弓、弩只认对应的那一种,带附魔的优先
+pub fn weapon_score_for(stack: &ItemStack, kind: WeaponKind) -> i32 {
+    let want = match kind {
+        WeaponKind::Melee => return weapon_score(stack),
+        WeaponKind::Bow => "bow",
+        WeaponKind::Crossbow => "crossbow",
+    };
+    if item_id(stack) != want {
+        return 0;
+    }
+    100 + if is_enchanted(stack) { 5 } else { 0 }
+}
+
+/// 弓、弩能射的箭(普通箭、药箭、光灵箭)
+pub fn is_arrow(stack: &ItemStack) -> bool {
+    matches!(item_id(stack).as_str(), "arrow" | "tipped_arrow" | "spectral_arrow")
+}
+
+/// 弩已经装好了箭(射一下就出去)
+pub fn crossbow_loaded(stack: &ItemStack) -> bool {
+    stack.as_present().and_then(|d| d.get_component::<ChargedProjectiles>()).is_some_and(|c| !c.items.is_empty())
 }
 
 pub fn is_rod(stack: &ItemStack) -> bool {
