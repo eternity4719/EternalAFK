@@ -95,12 +95,17 @@ pub fn combat_tick(
     shared: Res<Shared>,
 ) {
     for (bot, settings, pos, dims, mut look, world_name, world, inv, mut state, eat, index) in &mut bots {
-        // 一 tick 跳了 8 格以上 = 被传送了,追怪的中心点作废,下面按新位置重定
-        if state.last_pos.is_some_and(|p| p.distance_to(**pos) > 8.0) {
-            state.anchor = None;
-            stop_chase(bot, &mut state, true, &mut stops);
-        }
+        // 一 tick 跳了 8 格以上 = 被传送了,追怪的中心点作废,按新位置重定
+        let teleported = state.last_pos.is_some_and(|p| p.distance_to(**pos) > 8.0);
         state.last_pos = Some(**pos);
+        if teleported {
+            state.anchor = None;
+            // 正在追的话这一 tick 只喊停:azalea 先处理寻路再处理停止,同一 tick 发的新寻路会被这个停止吃掉
+            if state.chasing {
+                stop_chase(bot, &mut state, true, &mut stops);
+                continue;
+            }
+        }
         let cfg = settings.cfg();
         if cfg.mode != Mode::Farm {
             state.target_name.clear();
