@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { styled } from "@linaria/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api } from "../ipc";
@@ -40,7 +40,15 @@ export function MicrosoftLogin({ label = "登录微软账号", onDone }: { label
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
-  useEffect(() => () => void api.msLoginCancel(), []);
+  // 卸载(关了弹窗、切回离线)以后就别再开浏览器、别再等了
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      void api.msLoginCancel();
+    };
+  }, []);
 
   const start = async () => {
     setError("");
@@ -48,6 +56,11 @@ export function MicrosoftLogin({ label = "登录微软账号", onDone }: { label
     setStep({ kind: "asking" });
     try {
       const { code, url } = await api.msLoginStart();
+      // 要登录码要好几秒,这期间弹窗可能已经关了:卸载时的取消比这里早,登录码还没存上,得再取消一次
+      if (!alive.current) {
+        void api.msLoginCancel();
+        return;
+      }
       setStep({ kind: "waiting", code, url });
       openUrl(url);
       const name = await api.msLoginWait();
