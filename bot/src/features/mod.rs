@@ -41,7 +41,12 @@ impl Plugin for FeaturesPlugin {
                 (
                     count_ticks,
                     // 出手、用物品都排在这一 tick 的移动包之前发,和原版 handleKeybinds 在 tick 开头处理按键一样
-                    (survival::auto_eat, survival::auto_weapon, combat::combat_tick, fishing::fishing_tick)
+                    (
+                        survival::auto_eat,
+                        survival::auto_weapon,
+                        combat::combat_tick,
+                        fishing::fishing_tick,
+                    )
                         .chain()
                         .before(azalea::movement::send_position),
                     combat::prune_hits,

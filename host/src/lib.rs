@@ -82,7 +82,12 @@ impl Host {
         config
             .accounts
             .iter()
-            .map(|a| views.get(&a.name.to_lowercase()).cloned().unwrap_or_else(|| BotView { name: a.name.clone(), ..Default::default() }))
+            .map(|a| {
+                views.get(&a.name.to_lowercase()).cloned().unwrap_or_else(|| BotView {
+                    name: a.name.clone(),
+                    ..Default::default()
+                })
+            })
             .collect()
     }
 
@@ -188,7 +193,10 @@ impl Host {
     /// 微软登录第一步:要登录码。界面显示码、打开登录页,然后调 ms_login_wait
     pub async fn ms_login_start(&self) -> Result<MsCode, String> {
         let res = microsoft::link_code().await?;
-        let code = MsCode { url: format!("{}?otc={}", res.verification_uri, res.user_code), code: res.user_code.clone() };
+        let code = MsCode {
+            url: format!("{}?otc={}", res.verification_uri, res.user_code),
+            code: res.user_code.clone(),
+        };
         *self.ms_code.lock() = Some(res);
         Ok(code)
     }

@@ -24,7 +24,10 @@ fn send_hello(mut commands: Commands, mut removed: RemovedComponents<InLoginStat
     for entity in removed.read() {
         commands.trigger(SendConfigPacketEvent::new(
             entity,
-            ServerboundCustomPayload { identifier: HELLO.into(), data: Vec::new().into() },
+            ServerboundCustomPayload {
+                identifier: HELLO.into(),
+                data: Vec::new().into(),
+            },
         ));
     }
 }

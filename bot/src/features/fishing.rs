@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use azalea::prelude::bevy_ecs;
 use azalea::{
+    chat::SendChatEvent,
+    core::entity_id::MinecraftEntityId,
     ecs::prelude::*,
     entity::{
         Dead, LocalEntity, LookDirection,
@@ -15,8 +17,6 @@ use azalea::{
         inventory::Inventory,
         metadata::{Biting, FishingBobber, HookedEntity},
     },
-    core::entity_id::MinecraftEntityId,
-    chat::SendChatEvent,
     interact::BlockStatePredictionHandler,
     inventory::{ContainerClickEvent, SetSelectedHotbarSlotEvent},
     packet::game::ReceiveGamePacketEvent,
@@ -71,7 +71,9 @@ pub fn track_bobbers(
     mut bots: Query<(&MinecraftEntityId, &mut FishState), With<LocalEntity>>,
 ) {
     for event in events.read() {
-        let ClientboundGamePacket::AddEntity(p) = event.packet.as_ref() else { continue };
+        let ClientboundGamePacket::AddEntity(p) = event.packet.as_ref() else {
+            continue;
+        };
         if p.entity_type != EntityKind::FishingBobber {
             continue;
         }
@@ -127,7 +129,10 @@ pub fn fishing_tick(
         }
 
         // 背包满了
-        if tick.0.is_multiple_of(40) && empty_slots(inv) == 0 && handle_full(bot, settings, inv, &mut fish, &mut commands, &mut chat, &mut alerts) {
+        if tick.0.is_multiple_of(40)
+            && empty_slots(inv) == 0
+            && handle_full(bot, settings, inv, &mut fish, &mut commands, &mut chat, &mut alerts)
+        {
             continue;
         }
 
@@ -190,14 +195,20 @@ fn ensure_rod(bot: Entity, inv: &Inventory, keep: u32, commands: &mut Commands, 
         return true;
     }
     if let Some(i) = (HOTBAR_START..HOTBAR_START + 9).find(|&i| good(i)) {
-        commands.trigger(SetSelectedHotbarSlotEvent { entity: bot, slot: (i - HOTBAR_START) as u8 });
+        commands.trigger(SetSelectedHotbarSlotEvent {
+            entity: bot,
+            slot: (i - HOTBAR_START) as u8,
+        });
         return false;
     }
     if let Some(from) = (MAIN_START..HOTBAR_START).find(|&i| good(i)) {
         commands.trigger(ContainerClickEvent {
             entity: bot,
             window_id: 0,
-            operation: ClickOperation::Swap(SwapClick { source_slot: from as u16, target_slot: inv.selected_hotbar_slot }),
+            operation: ClickOperation::Swap(SwapClick {
+                source_slot: from as u16,
+                target_slot: inv.selected_hotbar_slot,
+            }),
         });
         return false;
     }

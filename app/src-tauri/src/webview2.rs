@@ -21,7 +21,9 @@ pub fn prompt_install() {
     let answer = unsafe {
         MessageBoxW(
             None,
-            w!("这台电脑缺少 Microsoft Edge WebView2 运行时,永恒挂机需要它来显示界面。Windows Server 和精简版系统通常不带。\n\n点“确定”下载微软官方的 WebView2 安装程序(约 2 MB),装好后再打开永恒挂机。"),
+            w!(
+                "这台电脑缺少 Microsoft Edge WebView2 运行时,永恒挂机需要它来显示界面。Windows Server 和精简版系统通常不带。\n\n点“确定”下载微软官方的 WebView2 安装程序(约 2 MB),装好后再打开永恒挂机。"
+            ),
             w!("永恒挂机"),
             MB_OKCANCEL | MB_ICONWARNING,
         )
@@ -30,7 +32,14 @@ pub fn prompt_install() {
         return;
     }
     unsafe {
-        ShellExecuteW(None, w!("open"), w!("https://go.microsoft.com/fwlink/p/?LinkId=2124703"), None, None, SW_SHOWNORMAL);
+        ShellExecuteW(
+            None,
+            w!("open"),
+            w!("https://go.microsoft.com/fwlink/p/?LinkId=2124703"),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
     }
 }
 

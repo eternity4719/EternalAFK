@@ -45,7 +45,11 @@ pub struct Loaded {
 
 /// 读配置;没有就给默认配置。坏了也给默认配置,但先把原文件改名留着,不然下一次保存就把原来的号全覆盖了
 pub fn load(dir: &Path, secrets: &dyn Secrets) -> Loaded {
-    let mut loaded = Loaded { config: AppConfig::default(), password_lost: false, broken_backup: None };
+    let mut loaded = Loaded {
+        config: AppConfig::default(),
+        password_lost: false,
+        broken_backup: None,
+    };
     let path = dir.join(CONFIG_FILE);
     let Ok(text) = std::fs::read_to_string(&path) else {
         return loaded;
@@ -53,7 +57,10 @@ pub fn load(dir: &Path, secrets: &dyn Secrets) -> Loaded {
     let mut cfg = match serde_json::from_str::<AppConfig>(&text) {
         Ok(cfg) => cfg,
         Err(e) => {
-            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
             let backup = format!("{CONFIG_FILE}.bad-{secs}");
             tracing::warn!("配置文件读不了({e}),改名成 {backup} 留着,先用默认配置");
             loaded.broken_backup = std::fs::rename(&path, dir.join(&backup)).ok().map(|_| backup);

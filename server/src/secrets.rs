@@ -18,7 +18,9 @@ pub struct AesSecrets {
 impl AesSecrets {
     pub fn new(password: &str) -> Self {
         let key = Sha256::digest(format!("eternal-afk:{password}").as_bytes());
-        Self { cipher: Aes256Gcm::new(&key) }
+        Self {
+            cipher: Aes256Gcm::new(&key),
+        }
     }
 }
 

@@ -14,26 +14,26 @@
 
 use std::time::{Duration, Instant};
 
+use azalea::pathfinder::{GotoEvent, PathfinderOpts, StopPathfindingEvent, goals::RadiusGoal};
 use azalea::{
     Vec3,
     attack::AttackEvent,
     bot::direction_looking_at,
     core::aabb::Aabb,
     ecs::prelude::*,
+    entity::indexing::EntityIdIndex,
     entity::{
         Dead, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
         dimensions::EntityDimensions,
         inventory::Inventory,
         metadata::{AbstractAgeableBaby, CustomName, Health, PiglinBaby, Tame, ZoglinBaby, ZombieBaby},
     },
-    entity::indexing::EntityIdIndex,
     local_player::WorldHolder,
     packet::game::ReceiveGamePacketEvent,
     physics::clip::{BlockShapeType, ClipContext, FluidPickType, clip},
     protocol::packets::game::ClientboundGamePacket,
     world::WorldName,
 };
-use azalea::pathfinder::{GotoEvent, PathfinderOpts, StopPathfindingEvent, goals::RadiusGoal};
 use azalea::{
     core::{attribute_modifier_operation::AttributeModifierOperation, entity_id::MinecraftEntityId},
     registry::builtin::Attribute,
@@ -72,7 +72,6 @@ const SWEEP_MARGIN: f64 = 0.5;
 /// 怪碰撞箱往里缩一点再瞄,别瞄在边上被插值误差带出去
 const AIM_SHRINK: f64 = 0.1;
 
-
 #[allow(clippy::type_complexity)]
 pub fn combat_tick(
     tick: Res<TickCount>,
@@ -103,7 +102,12 @@ pub fn combat_tick(
             Option<&CustomName>,
             Option<&Health>,
             Option<&Tame>,
-            (Option<&AbstractAgeableBaby>, Option<&ZombieBaby>, Option<&PiglinBaby>, Option<&ZoglinBaby>),
+            (
+                Option<&AbstractAgeableBaby>,
+                Option<&ZombieBaby>,
+                Option<&PiglinBaby>,
+                Option<&ZoglinBaby>,
+            ),
         ),
         (Without<LocalEntity>, Without<Dead>),
     >,
@@ -158,7 +162,9 @@ pub fn combat_tick(
             let name = if combat.weapon == WeaponKind::Bow { "弓" } else { "弩" };
             if items::weapon_score_for(held_stack, combat.weapon) == 0 {
                 // 开着自动换武器、背包里有的话,过一会儿就换上了,不用提示
-                let owned = inv.inventory_menu.slots()[MAIN_START..HOTBAR_START + 9].iter().any(|s| items::weapon_score_for(s, combat.weapon) > 0);
+                let owned = inv.inventory_menu.slots()[MAIN_START..HOTBAR_START + 9]
+                    .iter()
+                    .any(|s| items::weapon_score_for(s, combat.weapon) > 0);
                 if !combat.auto_weapon {
                     alerts.push(format!("手上不是{name},拿上{name}或者打开自动换武器"));
                 } else if !owned {
@@ -215,7 +221,10 @@ pub fn combat_tick(
             if combat.ignore_tamed && tame.is_some_and(|t| t.0) {
                 continue;
             }
-            let baby = babies.0.is_some_and(|b| b.0) || babies.1.is_some_and(|b| b.0) || babies.2.is_some_and(|b| b.0) || babies.3.is_some_and(|b| b.0);
+            let baby = babies.0.is_some_and(|b| b.0)
+                || babies.1.is_some_and(|b| b.0)
+                || babies.2.is_some_and(|b| b.0)
+                || babies.3.is_some_and(|b| b.0);
             if combat.ignore_baby && baby {
                 continue;
             }
@@ -238,11 +247,18 @@ pub fn combat_tick(
                 if !(near..=far).contains(&dist) {
                     continue;
                 }
-                let Some(point) = visible_point(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) else { continue };
+                let Some(point) = visible_point(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) else {
+                    continue;
+                };
                 any_in_reach = true;
                 // 刚射过的先不射(箭在路上、受伤无敌),正在瞄的那只除外
                 let aiming = state.aimed_at.is_some_and(|(m, _)| m == mob);
-                if !aiming && state.hits.get(&mob).is_some_and(|(t, _)| tick.0.saturating_sub(*t) < ARROW_COOLDOWN) {
+                if !aiming
+                    && state
+                        .hits
+                        .get(&mob)
+                        .is_some_and(|(t, _)| tick.0.saturating_sub(*t) < ARROW_COOLDOWN)
+                {
                     continue;
                 }
                 let score = match combat.sort {
@@ -255,13 +271,19 @@ pub fn combat_tick(
                 continue;
             }
             // 沿视线到碰撞箱的距离(眼睛在箱子里算 0),先按中心粗算,远的不用细看
-            let Some(center_reach) = reach_along(&bbox, eye, center) else { continue };
+            let Some(center_reach) = reach_along(&bbox, eye, center) else {
+                continue;
+            };
             if center_reach > range + 1.5 {
                 continue;
             }
             // 瞄哪:中心、头、脚三个点里第一个没被方块挡住的。刷怪塔里怪常常下半身躲在台阶、栅栏后面只露头,
             // 这时还瞄中心,视线先碰到方块,服务器的反作弊判这一下打不中,号一直挥手怪却不掉血
-            let aim_point = if center_reach <= range + 0.5 { visible_point(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) } else { None };
+            let aim_point = if center_reach <= range + 0.5 {
+                visible_point(chunks, eye, &bbox.deflate_all(AIM_SHRINK))
+            } else {
+                None
+            };
             let aim = aim_point.unwrap_or(center);
             let reach = aim_point.and_then(|p| reach_along(&bbox, eye, p)).unwrap_or(center_reach);
             // 够得着还得看得见:隔着墙、地板的不算,不然追怪时号会为了一只打不着的怪一直站着
@@ -288,7 +310,10 @@ pub fn combat_tick(
                 continue;
             }
             // 剑横扫会把挨打那只旁边一格内的怪一起击退 0.4 格,我们这边要过一两 tick 才看得到
-            let swept = state.recent_hit_pos.iter().any(|(t, p)| tick.0.saturating_sub(*t) <= SWEEP_TICKS && p.distance_to(aim) < 2.0);
+            let swept = state
+                .recent_hit_pos
+                .iter()
+                .any(|(t, p)| tick.0.saturating_sub(*t) <= SWEEP_TICKS && p.distance_to(aim) < 2.0);
             let margin = receding * 2.0 + if swept { SWEEP_MARGIN } else { 0.0 };
             // 留了余量还够得着(那就一定在 range 里),再看看得见
             if reach + margin > range || !in_reach {
@@ -310,7 +335,17 @@ pub fn combat_tick(
         // 拉着弓不能走(原版拉弓会减速,我们走路不减速,服务器那边算的移动会对不上)
         if ranged && state.draw_since.is_some() {
             stop_chase(bot, &mut state, true, &mut stops);
-        } else if chase_step(bot, &mut state, **pos, anchor, nearest, any_in_reach, tick.0, &mut gotos, &mut stops) {
+        } else if chase_step(
+            bot,
+            &mut state,
+            **pos,
+            anchor,
+            nearest,
+            any_in_reach,
+            tick.0,
+            &mut gotos,
+            &mut stops,
+        ) {
             // 刚喊停,这一 tick 还在走:先别转头出手(边走边转头,服务器那边算的移动会对不上)
             continue;
         }
@@ -318,7 +353,11 @@ pub fn combat_tick(
         if ranged {
             // 按分数挨个算弹道,前几只都被挡住就这 tick 不射
             ranged_candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let speed = if combat.weapon == WeaponKind::Bow { ranged::BOW_SPEED } else { ranged::CROSSBOW_SPEED };
+            let speed = if combat.weapon == WeaponKind::Bow {
+                ranged::BOW_SPEED
+            } else {
+                ranged::CROSSBOW_SPEED
+            };
             let shot = ranged_candidates
                 .into_iter()
                 .take(5)
@@ -328,7 +367,17 @@ pub fn combat_tick(
                 None if !state.chasing => state.target_name.clear(),
                 None => {}
             }
-            let fired = shoot(bot, combat.weapon, held_stack, shot, &mut look, &mut state, &mut commands, &mut prediction, tick.0);
+            let fired = shoot(
+                bot,
+                combat.weapon,
+                held_stack,
+                shot,
+                &mut look,
+                &mut state,
+                &mut commands,
+                &mut prediction,
+                tick.0,
+            );
             if let Some((target, id)) = fired {
                 state.hits.insert(target, (tick.0, id.clone()));
                 state.last_hit_at = Some(Instant::now());
@@ -444,7 +493,12 @@ fn shoot(
 fn release_use_item(commands: &mut Commands, bot: Entity) {
     commands.trigger(SendGamePacketEvent::new(
         bot,
-        ServerboundPlayerAction { action: Action::ReleaseUseItem, pos: BlockPos::default(), direction: Direction::Down, seq: 0 },
+        ServerboundPlayerAction {
+            action: Action::ReleaseUseItem,
+            pos: BlockPos::default(),
+            direction: Direction::Down,
+            seq: 0,
+        },
     ));
 }
 
@@ -459,12 +513,16 @@ pub fn count_kills(
     shared: Res<Shared>,
 ) {
     for event in events.read() {
-        let ClientboundGamePacket::EntityEvent(p) = event.packet.as_ref() else { continue };
+        let ClientboundGamePacket::EntityEvent(p) = event.packet.as_ref() else {
+            continue;
+        };
         if p.event_id != 3 {
             continue;
         }
         let Ok(index) = indexes.get(event.entity) else { continue };
-        let Some(mob) = index.get_by_minecraft_entity(p.entity_id) else { continue };
+        let Some(mob) = index.get_by_minecraft_entity(p.entity_id) else {
+            continue;
+        };
         let mut owners: Vec<(&BotSettings, Mut<CombatState>)> = bots.iter_mut().collect();
         let killer = owners
             .iter()
@@ -514,9 +572,15 @@ fn chase_step(
         }
     };
     // 寻路要算一会儿:目标没走开一格、或者刚下过指令不到半秒,就不重下
-    let stale = state.chase_goal.is_none_or(|(t, g)| g.distance_to(goal) >= 1.0 && now.saturating_sub(t) >= 10);
+    let stale = state
+        .chase_goal
+        .is_none_or(|(t, g)| g.distance_to(goal) >= 1.0 && now.saturating_sub(t) >= 10);
     if stale {
-        gotos.write(GotoEvent::new(bot, RadiusGoal::new(goal, near), PathfinderOpts::new().allow_mining(false)));
+        gotos.write(GotoEvent::new(
+            bot,
+            RadiusGoal::new(goal, near),
+            PathfinderOpts::new().allow_mining(false),
+        ));
         state.chase_goal = Some((now, goal));
     }
     state.chasing = true;
@@ -540,8 +604,12 @@ pub fn read_attributes(
     mut bots: Query<(&MinecraftEntityId, &mut CombatState), With<LocalEntity>>,
 ) {
     for event in events.read() {
-        let ClientboundGamePacket::UpdateAttributes(p) = event.packet.as_ref() else { continue };
-        let Ok((own_id, mut state)) = bots.get_mut(event.entity) else { continue };
+        let ClientboundGamePacket::UpdateAttributes(p) = event.packet.as_ref() else {
+            continue;
+        };
+        let Ok((own_id, mut state)) = bots.get_mut(event.entity) else {
+            continue;
+        };
         if p.entity_id != *own_id {
             continue;
         }
@@ -597,15 +665,16 @@ fn reach_along(bbox: &Aabb, eye: Vec3, aim: Vec3) -> Option<f64> {
 /// 原版准星取目标:视线被方块轮廓挡住就打不到。碰撞箱中心、头、脚三个点,返回第一个视线通的(就瞄它);都被挡住返回 None
 fn visible_point(chunks: &azalea::world::ChunkStorage, eye: Vec3, bbox: &Aabb) -> Option<Vec3> {
     let c = bbox.get_center();
-    let points = [
-        c,
-        Vec3::new(c.x, bbox.max.y - 0.05, c.z),
-        Vec3::new(c.x, bbox.min.y + 0.05, c.z),
-    ];
+    let points = [c, Vec3::new(c.x, bbox.max.y - 0.05, c.z), Vec3::new(c.x, bbox.min.y + 0.05, c.z)];
     points.into_iter().find(|&p| {
         let hit = clip(
             chunks,
-            ClipContext { from: eye, to: p, block_shape_type: BlockShapeType::Outline, fluid_pick_type: FluidPickType::None },
+            ClipContext {
+                from: eye,
+                to: p,
+                block_shape_type: BlockShapeType::Outline,
+                fluid_pick_type: FluidPickType::None,
+            },
         );
         hit.miss || hit.location.distance_to(eye) >= p.distance_to(eye) - 1e-3
     })

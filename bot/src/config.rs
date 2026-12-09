@@ -124,10 +124,43 @@ pub enum TargetSort {
 /// 默认打的生物:敌对生物,加上僵尸猪灵(猪灵塔)。监守者、嘎枝打不动,末影龙、凋灵不是站桩能打的,默认不勾;
 /// 末影人、猪灵这类中立的打了会招来一群,要打自己勾
 pub const DEFAULT_MOBS: &[&str] = &[
-    "zombie", "husk", "drowned", "zombie_villager", "skeleton", "stray", "bogged", "parched", "wither_skeleton", "creeper", "spider",
-    "cave_spider", "witch", "slime", "magma_cube", "blaze", "ghast", "phantom", "silverfish", "endermite", "vex", "vindicator",
-    "pillager", "evoker", "illusioner", "ravager", "guardian", "elder_guardian", "shulker", "hoglin", "zoglin", "piglin_brute",
-    "breeze", "camel_husk", "zombie_nautilus", "giant", "zombified_piglin",
+    "zombie",
+    "husk",
+    "drowned",
+    "zombie_villager",
+    "skeleton",
+    "stray",
+    "bogged",
+    "parched",
+    "wither_skeleton",
+    "creeper",
+    "spider",
+    "cave_spider",
+    "witch",
+    "slime",
+    "magma_cube",
+    "blaze",
+    "ghast",
+    "phantom",
+    "silverfish",
+    "endermite",
+    "vex",
+    "vindicator",
+    "pillager",
+    "evoker",
+    "illusioner",
+    "ravager",
+    "guardian",
+    "elder_guardian",
+    "shulker",
+    "hoglin",
+    "zoglin",
+    "piglin_brute",
+    "breeze",
+    "camel_husk",
+    "zombie_nautilus",
+    "giant",
+    "zombified_piglin",
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -216,9 +249,20 @@ impl Default for FishingConfig {
             yaw: None,
             pitch: None,
             when_full: FullAction::DropJunk,
-            junk: ["leather_boots", "rotten_flesh", "stick", "string", "bowl", "lily_pad", "tripwire_hook", "ink_sac", "bone", "leather"]
-                .map(String::from)
-                .to_vec(),
+            junk: [
+                "leather_boots",
+                "rotten_flesh",
+                "stick",
+                "string",
+                "bowl",
+                "lily_pad",
+                "tripwire_hook",
+                "ink_sac",
+                "bone",
+                "leather",
+            ]
+            .map(String::from)
+            .to_vec(),
             full_command: String::new(),
         }
     }
@@ -260,9 +304,16 @@ impl Default for SurvivalConfig {
             auto_eat: true,
             eat_food_below: 14,
             eat_health_below: 10.0,
-            food_blacklist: ["rotten_flesh", "spider_eye", "poisonous_potato", "pufferfish", "suspicious_stew", "chorus_fruit"]
-                .map(String::from)
-                .to_vec(),
+            food_blacklist: [
+                "rotten_flesh",
+                "spider_eye",
+                "poisonous_potato",
+                "pufferfish",
+                "suspicious_stew",
+                "chorus_fruit",
+            ]
+            .map(String::from)
+            .to_vec(),
             extra_foods: vec!["辟谷丹".to_owned()],
             quit_health_below: 0.0,
             respawn_commands: Vec::new(),

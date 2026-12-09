@@ -81,13 +81,22 @@ pub fn run() {
 fn init_logging(dir: &std::path::Path) {
     let path = dir.join("log.txt");
     let too_big = std::fs::metadata(&path).is_ok_and(|m| m.len() > 5 * 1024 * 1024);
-    let file = std::fs::OpenOptions::new().create(true).append(!too_big).write(true).truncate(too_big).open(&path);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(!too_big)
+        .write(true)
+        .truncate(too_big)
+        .open(&path);
     // 排查问题时可以用环境变量 AFK_LOG 调级别(写法同 RUST_LOG)
     let filter = tracing_subscriber::EnvFilter::try_from_env("AFK_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,azalea=warn,azalea_client=error,azalea_protocol=info,bevy=warn"));
     match file {
         Ok(file) => {
-            let _ = tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(std::sync::Mutex::new(file)).try_init();
+            let _ = tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_ansi(false)
+                .with_writer(std::sync::Mutex::new(file))
+                .try_init();
         }
         Err(_) => {
             let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();

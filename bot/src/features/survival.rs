@@ -103,7 +103,10 @@ pub fn auto_eat(
                 commands.trigger(ContainerClickEvent {
                     entity: bot,
                     window_id: 0,
-                    operation: ClickOperation::Swap(SwapClick { source_slot: from as u16, target_slot: inv.selected_hotbar_slot }),
+                    operation: ClickOperation::Swap(SwapClick {
+                        source_slot: from as u16,
+                        target_slot: inv.selected_hotbar_slot,
+                    }),
                 });
                 inv.selected_hotbar_slot
             }
@@ -162,8 +165,12 @@ pub fn auto_weapon(
             (score > 0 && items::durability_percent(s) >= keep.max(1)).then_some(score)
         };
         let held = HOTBAR_START + inv.selected_hotbar_slot as usize;
-        let best_hotbar = (HOTBAR_START..HOTBAR_START + 9).filter_map(|i| usable(i).map(|s| (i, s))).max_by_key(|&(_, s)| s);
-        let best_main = (MAIN_START..HOTBAR_START).filter_map(|i| usable(i).map(|s| (i, s))).max_by_key(|&(_, s)| s);
+        let best_hotbar = (HOTBAR_START..HOTBAR_START + 9)
+            .filter_map(|i| usable(i).map(|s| (i, s)))
+            .max_by_key(|&(_, s)| s);
+        let best_main = (MAIN_START..HOTBAR_START)
+            .filter_map(|i| usable(i).map(|s| (i, s)))
+            .max_by_key(|&(_, s)| s);
         let held_score = usable(held).unwrap_or(0);
         // 手上是武器但已经低于耐久保护:能换(开了自动换武器、有别的能用的)就换,换不了就停手
         let worn = items::weapon_score_for(&slots[held], kind) > 0 && held_score == 0;
@@ -179,14 +186,20 @@ pub fn auto_weapon(
         match (best_hotbar, best_main) {
             (Some((i, s)), main) if main.is_none_or(|(_, m)| m <= s) => {
                 if i != held && s > held_score {
-                    commands.trigger(SetSelectedHotbarSlotEvent { entity: bot, slot: (i - HOTBAR_START) as u8 });
+                    commands.trigger(SetSelectedHotbarSlotEvent {
+                        entity: bot,
+                        slot: (i - HOTBAR_START) as u8,
+                    });
                 }
             }
             (_, Some((from, s))) if s > held_score => {
                 commands.trigger(ContainerClickEvent {
                     entity: bot,
                     window_id: 0,
-                    operation: ClickOperation::Swap(SwapClick { source_slot: from as u16, target_slot: inv.selected_hotbar_slot }),
+                    operation: ClickOperation::Swap(SwapClick {
+                        source_slot: from as u16,
+                        target_slot: inv.selected_hotbar_slot,
+                    }),
                 });
             }
             _ => {}

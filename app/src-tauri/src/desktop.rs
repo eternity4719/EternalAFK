@@ -63,7 +63,17 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let start_all = MenuItem::with_id(app, "start_all", "全部上线", true, None::<&str>)?;
     let stop_all = MenuItem::with_id(app, "stop_all", "全部下线", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &start_all, &stop_all, &PredefinedMenuItem::separator(app)?, &quit_item])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &show,
+            &PredefinedMenuItem::separator(app)?,
+            &start_all,
+            &stop_all,
+            &PredefinedMenuItem::separator(app)?,
+            &quit_item,
+        ],
+    )?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("缺程序图标"))
         .tooltip("永恒挂机")
@@ -77,7 +87,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
                 show_main(tray.app_handle());
             }
         })

@@ -1,10 +1,6 @@
 //! 每个号在 ECS 里挂的组件:配置(界面改了当场生效)、刷怪/钓鱼/吃东西的运行状态。
 
-use std::{
-    collections::HashMap,
-    sync::Arc,
-    time::Instant,
-};
+use std::{collections::HashMap, sync::Arc, time::Instant};
 
 use azalea::{ecs::prelude::*, entity::metadata::Health, prelude::bevy_ecs};
 use parking_lot::RwLock;
@@ -155,7 +151,12 @@ pub struct Session {
 
 impl Default for Session {
     fn default() -> Self {
-        Self { since: Instant::now(), last_online_tick: Instant::now(), max_health: 20.0, catches_base: None }
+        Self {
+            since: Instant::now(),
+            last_online_tick: Instant::now(),
+            max_health: 20.0,
+            catches_base: None,
+        }
     }
 }
 
@@ -194,7 +195,12 @@ pub fn use_held_item(
     let seq = prediction.start_predicting();
     commands.trigger(azalea::packet::game::SendGamePacketEvent::new(
         bot,
-        ServerboundUseItem { hand: InteractionHand::MainHand, seq, y_rot: look.y_rot(), x_rot: look.x_rot() },
+        ServerboundUseItem {
+            hand: InteractionHand::MainHand,
+            seq,
+            y_rot: look.y_rot(),
+            x_rot: look.x_rot(),
+        },
     ));
     if swing {
         commands.trigger(azalea::interact::SwingArmEvent { entity: bot });

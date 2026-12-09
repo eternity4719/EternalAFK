@@ -9,6 +9,7 @@
 cargo build -p eternal-bot                    # 内核 + 命令行测试程序(target/debug/eternal-bot.exe)
 cd app && npx tauri build --no-bundle          # 桌面程序发布版(target/release/永恒挂机.exe,不出安装包)
 cd app && npx tsc --noEmit                     # 界面类型检查
+cargo fmt -p eternal-bot -p eternal-host -p eternal-afk-server -p eternal-afk   # 改完 Rust 代码跑一下(规则在 rustfmt.toml,宽 140;别格式化 vendor)
 python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品图集和中文名(见脚本头注释)
 ```
 

@@ -86,11 +86,23 @@ fn clear_path(chunks: &ChunkStorage, start: Vec3, look: LookDirection, speed: f6
         let last = after >= stop_at;
         let end = if last {
             let t = ((stop_at - before) / (after - before).max(1e-6)).clamp(0.0, 1.0);
-            Vec3::new(pos.x + (next.x - pos.x) * t, pos.y + (next.y - pos.y) * t, pos.z + (next.z - pos.z) * t)
+            Vec3::new(
+                pos.x + (next.x - pos.x) * t,
+                pos.y + (next.y - pos.y) * t,
+                pos.z + (next.z - pos.z) * t,
+            )
         } else {
             next
         };
-        let hit = clip(chunks, ClipContext { from: pos, to: end, block_shape_type: BlockShapeType::Collider, fluid_pick_type: FluidPickType::None });
+        let hit = clip(
+            chunks,
+            ClipContext {
+                from: pos,
+                to: end,
+                block_shape_type: BlockShapeType::Collider,
+                fluid_pick_type: FluidPickType::None,
+            },
+        );
         if !hit.miss {
             return false;
         }

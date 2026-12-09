@@ -37,7 +37,9 @@ pub struct TpsMeter {
 
 pub fn measure_tps(mut events: MessageReader<ReceiveGamePacketEvent>, mut bots: Query<&mut TpsMeter, With<LocalEntity>>) {
     for event in events.read() {
-        let ClientboundGamePacket::SetTime(p) = event.packet.as_ref() else { continue };
+        let ClientboundGamePacket::SetTime(p) = event.packet.as_ref() else {
+            continue;
+        };
         let Ok(mut meter) = bots.get_mut(event.entity) else { continue };
         let now = Instant::now();
         if let Some((last_ticks, last_at)) = meter.last {
@@ -66,7 +68,15 @@ pub fn snapshot(
             Option<&Experience>,
             Option<&Inventory>,
             Option<&TabList>,
-            (&CombatState, &FishState, &EatState, &mut Session, &mut Alerts, &TpsMeter, Option<&GameProfileComponent>),
+            (
+                &CombatState,
+                &FishState,
+                &EatState,
+                &mut Session,
+                &mut Alerts,
+                &TpsMeter,
+                Option<&GameProfileComponent>,
+            ),
         ),
         With<LocalEntity>,
     >,
@@ -78,7 +88,9 @@ pub fn snapshot(
     if !tick.0.is_multiple_of(10) {
         return;
     }
-    for (bot, settings, pos, world, look, health, hunger, xp, inv, tab, (combat, fish, eat, mut session, mut alerts, tps, profile)) in &mut bots {
+    for (bot, settings, pos, world, look, health, hunger, xp, inv, tab, (combat, fish, eat, mut session, mut alerts, tps, profile)) in
+        &mut bots
+    {
         let in_game = pos.is_some() && hunger.is_some();
         // 在线时长:每次快照把这段时间累计进统计
         let elapsed = session.last_online_tick.elapsed();
@@ -95,7 +107,9 @@ pub fn snapshot(
         let near_players: Vec<NearPlayer> = match (me, world) {
             (Some(me), Some(w)) => players
                 .iter()
-                .filter(|(_, pw, prof, by)| *pw == w && by.is_none_or(|b| b.contains(&bot)) && profile.is_none_or(|own| own.0.uuid != prof.0.uuid))
+                .filter(|(_, pw, prof, by)| {
+                    *pw == w && by.is_none_or(|b| b.contains(&bot)) && profile.is_none_or(|own| own.0.uuid != prof.0.uuid)
+                })
                 .filter_map(|(p, _, prof, _)| {
                     let d = **p - me;
                     let dist = (d.x * d.x + d.z * d.z).sqrt();
@@ -109,7 +123,10 @@ pub fn snapshot(
             _ => Vec::new(),
         };
         let mobs_near = match (me, world) {
-            (Some(me), Some(w)) => monsters.iter().filter(|(p, pw, by)| *pw == w && by.contains(&bot) && p.distance_to(me) < 16.0).count() as u32,
+            (Some(me), Some(w)) => monsters
+                .iter()
+                .filter(|(p, pw, by)| *pw == w && by.contains(&bot) && p.distance_to(me) < 16.0)
+                .count() as u32,
             _ => 0,
         };
         let ping = tab
@@ -147,7 +164,11 @@ pub fn snapshot(
             // 这次上线以来的渔获 ÷ 在线时长,刚上线不到一分钟不算(数太飘)
             let base = *session.catches_base.get_or_insert(catches);
             let hours = session.since.elapsed().as_secs_f32() / 3600.0;
-            v.catches_per_hour = if hours > 1.0 / 60.0 { catches.saturating_sub(base) as f32 / hours } else { 0.0 };
+            v.catches_per_hour = if hours > 1.0 / 60.0 {
+                catches.saturating_sub(base) as f32 / hours
+            } else {
+                0.0
+            };
             if !in_game {
                 return;
             }
@@ -228,7 +249,14 @@ pub fn draw_map(
     tick: Res<TickCount>,
     bots: Query<(Entity, &BotSettings, &Position, &WorldName, &WorldHolder, &LookDirection), With<LocalEntity>>,
     entities: Query<
-        (&Position, &WorldName, &EntityKindComponent, &LoadedBy, Option<&GameProfileComponent>, Option<&ItemItem>),
+        (
+            &Position,
+            &WorldName,
+            &EntityKindComponent,
+            &LoadedBy,
+            Option<&GameProfileComponent>,
+            Option<&ItemItem>,
+        ),
         (Without<LocalEntity>, Without<Dead>),
     >,
     shared: Res<Shared>,
@@ -277,7 +305,14 @@ pub fn draw_map(
         }
         shared.maps.write().insert(
             settings.name.to_lowercase(),
-            MapView { size: MAP_SIZE as u32, center: [cx, cz], colors, heights, dots, yaw: look.y_rot() },
+            MapView {
+                size: MAP_SIZE as u32,
+                center: [cx, cz],
+                colors,
+                heights,
+                dots,
+                yaw: look.y_rot(),
+            },
         );
     }
 }
@@ -301,8 +336,10 @@ fn top_block(chunks: &azalea::world::ChunkStorage, x: i32, y: i32, z: i32) -> (i
 fn block_color(state: BlockState) -> Option<i32> {
     let kind = BlockKind::from(state);
     let id = items::strip_ns(kind.to_str());
-    if matches!(id, "short_grass" | "tall_grass" | "fern" | "large_fern" | "light" | "barrier" | "structure_void")
-        || id.ends_with("_button")
+    if matches!(
+        id,
+        "short_grass" | "tall_grass" | "fern" | "large_fern" | "light" | "barrier" | "structure_void"
+    ) || id.ends_with("_button")
         || id.ends_with("torch")
         || id.contains("pressure_plate")
         || id == "rail"

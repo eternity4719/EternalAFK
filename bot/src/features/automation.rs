@@ -39,7 +39,9 @@ pub fn on_chat(
     shared: Res<Shared>,
 ) {
     for event in events.read() {
-        let Ok((settings, mut auto)) = bots.get_mut(event.entity) else { continue };
+        let Ok((settings, mut auto)) = bots.get_mut(event.entity) else {
+            continue;
+        };
         let message = event.packet.message();
         let text = message.to_string();
         if text.trim().is_empty() {
@@ -58,16 +60,25 @@ pub fn on_chat(
             }
             auto.keyword_last.insert(i, Instant::now());
             for cmd in rule.commands.iter().map(|c| c.trim()).filter(|c| !c.is_empty()) {
-                chat.write(SendChatEvent { entity: event.entity, content: cmd.to_owned() });
+                chat.write(SendChatEvent {
+                    entity: event.entity,
+                    content: cmd.to_owned(),
+                });
             }
             shared.log(&settings.name, "info", format!("聊天里出现「{keyword}」,已执行设置的指令"));
         }
     }
 }
 
-pub fn on_death(mut events: MessageReader<DeathEvent>, mut bots: Query<(&BotSettings, &mut AutoState), With<LocalEntity>>, shared: Res<Shared>) {
+pub fn on_death(
+    mut events: MessageReader<DeathEvent>,
+    mut bots: Query<(&BotSettings, &mut AutoState), With<LocalEntity>>,
+    shared: Res<Shared>,
+) {
     for event in events.read() {
-        let Ok((settings, mut auto)) = bots.get_mut(event.entity) else { continue };
+        let Ok((settings, mut auto)) = bots.get_mut(event.entity) else {
+            continue;
+        };
         let reason = event.packet.as_ref().map(|p| p.message.to_string()).unwrap_or_default();
         shared.log(&settings.name, "warn", format!("死了 {reason}"));
         auto.respawn_at = Some(Instant::now() + Duration::from_secs(3));
@@ -106,7 +117,10 @@ pub fn automation_tick(
         let mut send = |content: &str| {
             let content = content.trim();
             if !content.is_empty() {
-                chat.write(SendChatEvent { entity: bot, content: content.to_owned() });
+                chat.write(SendChatEvent {
+                    entity: bot,
+                    content: content.to_owned(),
+                });
             }
         };
 
@@ -142,11 +156,17 @@ pub fn automation_tick(
         if cfg.mode == Mode::Farm
             && automation.idle_secs > 0
             && !combat.idle_fired
-            && combat.last_hit_at.is_some_and(|t| t.elapsed() > Duration::from_secs(automation.idle_secs as u64))
+            && combat
+                .last_hit_at
+                .is_some_and(|t| t.elapsed() > Duration::from_secs(automation.idle_secs as u64))
         {
             combat.idle_fired = true;
             send(&automation.idle_command);
-            shared.log(&settings.name, "info", format!("连续 {} 秒没打到怪,已执行回点指令", automation.idle_secs));
+            shared.log(
+                &settings.name,
+                "info",
+                format!("连续 {} 秒没打到怪,已执行回点指令", automation.idle_secs),
+            );
         }
     }
 }

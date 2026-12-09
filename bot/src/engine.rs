@@ -15,10 +15,10 @@ use azalea::{
     Client, Event,
     account::Account,
     auto_reconnect::{AutoReconnectDelay, InternalReconnectAfter},
-    join::CreateConnectionTask,
     ecs::{entity::Entity, world::World},
     entity::inventory::Inventory,
     inventory::{CloseContainerEvent, ContainerClickEvent, SetSelectedHotbarSlotEvent},
+    join::CreateConnectionTask,
     prelude::*,
     swarm::{Swarm, SwarmBuilder, SwarmEvent},
     world::WorldName,
@@ -133,7 +133,10 @@ struct EngineState {
 }
 
 fn run(state: EngineState) {
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("起 tokio 失败");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("起 tokio 失败");
     rt.block_on(async move {
         loop {
             let server = state.config.read().server.clone();
@@ -141,7 +144,9 @@ fn run(state: EngineState) {
             let exit = SwarmBuilder::new()
                 .add_plugins((
                     SharedPlugin(state.shared.clone()),
-                    LoginPlugin { passwords: state.passwords.clone() },
+                    LoginPlugin {
+                        passwords: state.passwords.clone(),
+                    },
                     NetSqueezePlugin,
                     FeaturesPlugin,
                 ))
@@ -268,7 +273,11 @@ async fn handle_bot(bot: Client, event: Event, settings: BotSettings) -> anyhow:
 struct ReconnectRange(u32, u32);
 
 fn shared_cfg_range(bot: &Client) -> (u32, u32) {
-    bot.ecs.read().get_resource::<ReconnectRange>().map(|r| (r.0, r.1)).unwrap_or((10, 30))
+    bot.ecs
+        .read()
+        .get_resource::<ReconnectRange>()
+        .map(|r| (r.0, r.1))
+        .unwrap_or((10, 30))
 }
 
 fn random_delay(range: &(u32, u32)) -> Duration {
@@ -362,7 +371,9 @@ impl Control {
                 }
             }
             Cmd::Drop(name, slot) => {
-                let Some(c) = self.clients.get(&name.to_lowercase()) else { return true };
+                let Some(c) = self.clients.get(&name.to_lowercase()) else {
+                    return true;
+                };
                 let mut ecs = c.ecs.write();
                 // 开着别的界面时丢不了自己背包里的(界面编号对不上,azalea 也不发)
                 if in_game(&ecs, c.entity).is_none_or(|inv| inv.id != 0) {
@@ -375,7 +386,9 @@ impl Control {
                 });
             }
             Cmd::MenuClick(name, window, slot, button) => {
-                let Some(c) = self.clients.get(&name.to_lowercase()) else { return true };
+                let Some(c) = self.clients.get(&name.to_lowercase()) else {
+                    return true;
+                };
                 let mut ecs = c.ecs.write();
                 // 界面已经关了或者换了一个,这次点击作废(免得点到新界面的同一格)
                 if in_game(&ecs, c.entity).is_none_or(|inv| inv.id != window || inv.container_menu.is_none()) {
@@ -386,10 +399,16 @@ impl Control {
                     MenuButton::Right => ClickOperation::Pickup(PickupClick::Right { slot: Some(slot) }),
                     MenuButton::Shift => ClickOperation::QuickMove(QuickMoveClick::Left { slot }),
                 };
-                ecs.trigger(ContainerClickEvent { entity: c.entity, window_id: window, operation });
+                ecs.trigger(ContainerClickEvent {
+                    entity: c.entity,
+                    window_id: window,
+                    operation,
+                });
             }
             Cmd::MenuClose(name) => {
-                let Some(c) = self.clients.get(&name.to_lowercase()) else { return true };
+                let Some(c) = self.clients.get(&name.to_lowercase()) else {
+                    return true;
+                };
                 let mut ecs = c.ecs.write();
                 let Some(id) = in_game(&ecs, c.entity).filter(|inv| inv.container_menu.is_some()).map(|inv| inv.id) else {
                     return true;
@@ -397,10 +416,15 @@ impl Control {
                 ecs.trigger(CloseContainerEvent { entity: c.entity, id });
             }
             Cmd::Select(name, slot) => {
-                let Some(c) = self.clients.get(&name.to_lowercase()) else { return true };
+                let Some(c) = self.clients.get(&name.to_lowercase()) else {
+                    return true;
+                };
                 let mut ecs = c.ecs.write();
                 if in_game(&ecs, c.entity).is_some() {
-                    ecs.trigger(SetSelectedHotbarSlotEvent { entity: c.entity, slot: slot.min(8) });
+                    ecs.trigger(SetSelectedHotbarSlotEvent {
+                        entity: c.entity,
+                        slot: slot.min(8),
+                    });
                 }
             }
             Cmd::Shutdown(done) => {
@@ -435,7 +459,15 @@ impl Control {
 
     /// 启用的、还没在线的号排队上线
     fn queue_all(&mut self) {
-        let names: Vec<String> = self.state.config.read().accounts.iter().filter(|a| a.enabled).map(|a| a.name.clone()).collect();
+        let names: Vec<String> = self
+            .state
+            .config
+            .read()
+            .accounts
+            .iter()
+            .filter(|a| a.enabled)
+            .map(|a| a.name.clone())
+            .collect();
         for name in names {
             let key = name.to_lowercase();
             if self.busy(&key) || self.queue.contains(&key) {
@@ -451,7 +483,11 @@ impl Control {
 
     /// 已经在线、在连、在等重连或者在验证微软账号
     fn busy(&self, key: &str) -> bool {
-        self.authing.contains(key) || self.clients.get(key).is_some_and(|c| c.get_component::<AutoReconnectDelay>().is_some())
+        self.authing.contains(key)
+            || self
+                .clients
+                .get(key)
+                .is_some_and(|c| c.get_component::<AutoReconnectDelay>().is_some())
     }
 
     async fn start(&mut self, key: &str) {
@@ -523,10 +559,21 @@ impl Control {
             v.status_text = "正在连接".into();
         });
         self.state.shared.log(&name, "info", "开始连接服务器");
-        let settings = BotSettings { name, cfg, shared: self.state.shared.clone() };
+        let settings = BotSettings {
+            name,
+            cfg,
+            shared: self.state.shared.clone(),
+        };
         let client = self.swarm.add(&account, settings).await;
-        let range = (self.state.config.read().reconnect_min_secs, self.state.config.read().reconnect_max_secs);
-        client.ecs.write().entity_mut(client.entity).insert(AutoReconnectDelay::new(random_delay(&range)));
+        let range = (
+            self.state.config.read().reconnect_min_secs,
+            self.state.config.read().reconnect_max_secs,
+        );
+        client
+            .ecs
+            .write()
+            .entity_mut(client.entity)
+            .insert(AutoReconnectDelay::new(random_delay(&range)));
         self.clients.insert(key.to_owned(), client);
     }
 
@@ -559,7 +606,13 @@ impl Control {
     }
 
     fn stop_all(&mut self, reason: &str) {
-        let keys: HashSet<String> = self.clients.keys().chain(self.queue.iter()).chain(self.authing.iter()).cloned().collect();
+        let keys: HashSet<String> = self
+            .clients
+            .keys()
+            .chain(self.queue.iter())
+            .chain(self.authing.iter())
+            .cloned()
+            .collect();
         for key in keys {
             self.stop(&key, reason);
         }
@@ -582,7 +635,14 @@ impl Control {
 
     /// 配置里的原样大小写(界面按它显示)
     fn display_name(&self, key: &str) -> String {
-        self.state.config.read().accounts.iter().find(|a| a.name.eq_ignore_ascii_case(key)).map(|a| a.name.clone()).unwrap_or(key.to_owned())
+        self.state
+            .config
+            .read()
+            .accounts
+            .iter()
+            .find(|a| a.name.eq_ignore_ascii_case(key))
+            .map(|a| a.name.clone())
+            .unwrap_or(key.to_owned())
     }
 }
 
@@ -617,7 +677,10 @@ fn sync_config(swarm: &Swarm, state: &EngineState, account_cfgs: &mut HashMap<St
     // 删掉的号从界面列表里去掉
     let keep: HashSet<String> = cfg.accounts.iter().map(|a| a.name.to_lowercase()).collect();
     state.shared.views.write().retain(|k, _| keep.contains(k));
-    swarm.ecs.write().insert_resource(ReconnectRange(cfg.reconnect_min_secs, cfg.reconnect_max_secs));
+    swarm
+        .ecs
+        .write()
+        .insert_resource(ReconnectRange(cfg.reconnect_min_secs, cfg.reconnect_max_secs));
 }
 
 fn stats_path(dir: &std::path::Path) -> PathBuf {
@@ -625,7 +688,10 @@ fn stats_path(dir: &std::path::Path) -> PathBuf {
 }
 
 fn load_stats(dir: &std::path::Path) -> BTreeMap<String, AccountStats> {
-    std::fs::read_to_string(stats_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(stats_path(dir))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 fn save_stats(dir: &std::path::Path, stats: &BTreeMap<String, AccountStats>) {

@@ -19,7 +19,10 @@ pub struct Auth {
 
 impl Auth {
     pub fn new(password: String) -> Self {
-        Self { password, sessions: Mutex::new(HashMap::new()) }
+        Self {
+            password,
+            sessions: Mutex::new(HashMap::new()),
+        }
     }
 
     /// 密码对了返回要设置的 Cookie
@@ -33,7 +36,9 @@ impl Auth {
         let mut sessions = self.sessions.lock();
         sessions.retain(|_, at| *at > std::time::Instant::now());
         sessions.insert(token.clone(), expires);
-        Some(format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={MAX_AGE_SECS}"))
+        Some(format!(
+            "{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={MAX_AGE_SECS}"
+        ))
     }
 
     /// 退出登录:作废这个令牌,返回清掉 Cookie 的设置

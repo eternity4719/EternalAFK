@@ -25,13 +25,23 @@ fn main() {
                 "idle" => Mode::Idle,
                 _ => Mode::Farm,
             };
-            AccountConfig { name, password, mode, ..Default::default() }
+            AccountConfig {
+                name,
+                password,
+                mode,
+                ..Default::default()
+            }
         })
         .collect();
     let names: Vec<String> = accounts.iter().map(|a| a.name.clone()).collect();
     let secs: u64 = std::env::var("AFK_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
 
-    let config = AppConfig { server, accounts, stagger_secs: 3, ..Default::default() };
+    let config = AppConfig {
+        server,
+        accounts,
+        stagger_secs: 3,
+        ..Default::default()
+    };
     let engine = Engine::start(config, std::env::temp_dir().join("eternal-afk-dev"));
     std::thread::sleep(Duration::from_secs(1));
     engine.send(Cmd::StartAll);

@@ -92,7 +92,11 @@ pub fn food_rank(stack: &ItemStack, blacklist: &[String], extra: &[String]) -> O
 /// 转纯文字时样式本来就不带(渐变色每个字一段也会按顺序拼回来);有的插件把旧式颜色码 §x 直接写在文字里,也去掉
 pub fn plain_name(stack: &ItemStack) -> String {
     let Some(data) = stack.as_present() else { return String::new() };
-    let name = data.component_patch.get::<CustomName>().map(|n| &n.name).or_else(|| data.component_patch.get::<ItemName>().map(|n| &n.name));
+    let name = data
+        .component_patch
+        .get::<CustomName>()
+        .map(|n| &n.name)
+        .or_else(|| data.component_patch.get::<ItemName>().map(|n| &n.name));
     name.map(|n| strip_color_codes(&n.to_string())).unwrap_or_default()
 }
 
@@ -163,7 +167,10 @@ pub fn is_arrow(stack: &ItemStack) -> bool {
 
 /// 弩已经装好了箭(射一下就出去)
 pub fn crossbow_loaded(stack: &ItemStack) -> bool {
-    stack.as_present().and_then(|d| d.get_component::<ChargedProjectiles>()).is_some_and(|c| !c.items.is_empty())
+    stack
+        .as_present()
+        .and_then(|d| d.get_component::<ChargedProjectiles>())
+        .is_some_and(|c| !c.items.is_empty())
 }
 
 pub fn is_rod(stack: &ItemStack) -> bool {
@@ -172,7 +179,9 @@ pub fn is_rod(stack: &ItemStack) -> bool {
 
 /// 剩余耐久比例(没耐久的当满)
 pub fn durability_percent(stack: &ItemStack) -> u32 {
-    durability(stack).map(|(left, max)| (left.max(0) as u32) * 100 / max as u32).unwrap_or(100)
+    durability(stack)
+        .map(|(left, max)| (left.max(0) as u32) * 100 / max as u32)
+        .unwrap_or(100)
 }
 
 #[cfg(test)]

@@ -179,7 +179,13 @@ impl LogBook {
     pub fn push(&mut self, name: &str, kind: &'static str, text: impl Into<String>, spans: Vec<ChatSpan>) {
         self.next_seq += 1;
         let time = Local::now().format("%H:%M:%S").to_string();
-        let line = LogLine { seq: self.next_seq, time, kind, text: text.into(), spans };
+        let line = LogLine {
+            seq: self.next_seq,
+            time,
+            kind,
+            text: text.into(),
+            spans,
+        };
         let buf = self.lines.entry(name.to_lowercase()).or_default();
         buf.push_back(line);
         while buf.len() > LOG_KEEP {
@@ -279,7 +285,10 @@ impl Shared {
     /// 改某个号的视图;还没有就建一个
     pub fn view_mut<R>(&self, name: &str, f: impl FnOnce(&mut BotView) -> R) -> R {
         let mut views = self.views.write();
-        let view = views.entry(name.to_lowercase()).or_insert_with(|| BotView { name: name.to_owned(), ..Default::default() });
+        let view = views.entry(name.to_lowercase()).or_insert_with(|| BotView {
+            name: name.to_owned(),
+            ..Default::default()
+        });
         f(view)
     }
 }
@@ -340,7 +349,10 @@ fn push_legacy(out: &mut Vec<ChatSpan>, text: &str, style: &Style) {
         match code.to_ascii_lowercase() {
             // 换颜色会把粗体之类的一起清掉,和游戏里一样
             c @ ('0'..='9' | 'a'..='f') => {
-                cur = ChatSpan { c: Some(LEGACY_COLORS[c.to_digit(16).unwrap_or(15) as usize].to_owned()), ..Default::default() }
+                cur = ChatSpan {
+                    c: Some(LEGACY_COLORS[c.to_digit(16).unwrap_or(15) as usize].to_owned()),
+                    ..Default::default()
+                }
             }
             'l' => cur.b = true,
             'o' => cur.i = true,

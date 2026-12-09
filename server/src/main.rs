@@ -61,7 +61,10 @@ async fn main() {
     let version = version();
     info!("永恒挂机网页版 {version},数据目录 {}", dir.display());
     let host = Host::new(dir, version, Box::new(secrets::AesSecrets::new(&password)));
-    let app = Arc::new(App { host, auth: Auth::new(password) });
+    let app = Arc::new(App {
+        host,
+        auth: Auth::new(password),
+    });
 
     let router = Router::new()
         .route("/api/session", get(session))
@@ -149,6 +152,17 @@ async fn asset(uri: Uri) -> Response {
     };
     let mime = mime_guess::from_path(path).first_or_octet_stream();
     // 带哈希的打包文件永久缓存;index.html 每次都要新的(换版本后能拿到新文件名)
-    let cache = if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
-    ([(header::CONTENT_TYPE, mime.as_ref().to_owned()), (header::CACHE_CONTROL, cache.to_owned())], file.data).into_response()
+    let cache = if path.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    (
+        [
+            (header::CONTENT_TYPE, mime.as_ref().to_owned()),
+            (header::CACHE_CONTROL, cache.to_owned()),
+        ],
+        file.data,
+    )
+        .into_response()
 }

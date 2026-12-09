@@ -141,12 +141,19 @@ fn answer_game_dialogs(
         if !wants_login {
             continue;
         }
-        let Ok((account, sent)) = accounts.get(event.entity) else { continue };
+        let Ok((account, sent)) = accounts.get(event.entity) else {
+            continue;
+        };
         if sent.is_some_and(|s| s.0.elapsed() < Duration::from_secs(8)) {
             continue;
         }
-        let Some(password) = passwords.get(account.username()) else { continue };
-        chat.write(SendChatEvent { entity: event.entity, content: format!("/login {password}") });
+        let Some(password) = passwords.get(account.username()) else {
+            continue;
+        };
+        chat.write(SendChatEvent {
+            entity: event.entity,
+            content: format!("/login {password}"),
+        });
         commands.entity(event.entity).insert(LoginSent(Instant::now()));
     }
 }
