@@ -1,5 +1,5 @@
 # 发版:改了 app/src-tauri/tauri.conf.json 的版本号推上来就自动发,不用打标签。
-# 只有改了这个文件的推送才触发;标签 v<版本号> 还不存在就编 Windows exe 和安卓 apk、建标签、发布 Release,存在就什么都不编。
+# 只有改了这个文件(或 workflow 本身)的推送才触发;标签 v<版本号> 还不存在就编 Windows exe 和安卓 apk、建标签、发布 Release,存在就什么都不编。
 # 发布说明(更新公告)用 .github/release-notes/v<版本号>.md,没写就按提交记录自动生成;版本号带 -(如 0.2.0-beta.1)发成预发布。
 # 在 Actions 页面手动跑:只编不发,产物在那次运行的 Artifacts 里(试编用)。
 #
@@ -13,6 +13,8 @@ on:
     branches: [master]
     paths:
       - app/src-tauri/tauri.conf.json
+      # workflow 自己改了也查一遍(版本已经发过就什么都不编);上次 workflow 写坏了没发成的版本,修好推上来就补发
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -29,7 +31,107 @@ jobs:
     outputs:
       version: ${{ steps.check.outputs.version }}
       build: ${{ steps.check.outputs.build }}
-      release:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          version=$(jq -r .version app/src-tauri/tauri.conf.json)
+          if [ -z "$version" ] || [ "$version" = null ]; then
+            echo "::error::tauri.conf.json 里没有 version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "手动试编 $version,不发布"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 按标签判断发没发过(草稿 Release 没有标签,不算发过)。查不了(网络、权限)这一步直接失败,
+          # 不能当成「没发过」去重编、覆盖已经发出去的附件
+          tag=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [ -n "$tag" ]; then
+            echo "::notice::v$version 已经发过,不编;要发新版就改版本号"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "新版本 v$version,编好就发"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  windows:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      # 工具链按 rust-toolchain.toml 钉的 nightly 装
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+        working-directory: app
+      - run: npx tauri build --no-bundle
+        working-directory: app
+      - name: 改成英文文件名(Release 附件的下载地址里不带中文)
+        shell: pwsh
+        run: Copy-Item "target/release/永恒挂机.exe" "EternalAFK-windows.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: EternalAFK-windows.exe
+
+  android:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 30.0.14904198
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: 装 NDK(和本机编的同一版)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+        working-directory: app
+      - name: 写签名配置
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mcyyy-key.jks"
+          printf 'storeFile=%s\npassword=%s\nkeyAlias=mcyyy\n' "$RUNNER_TEMP/mcyyy-key.jks" "$KEYSTORE_PASSWORD" > app/src-tauri/gen/android/keystore.properties
+      - run: npx tauri android build --apk --target aarch64
+        working-directory: app
+      - name: 核对签名,改英文文件名
+        run: |
+          apk=app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$apk" | grep "SHA-256"
+          cp "$apk" EternalAFK-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: EternalAFK-android.apk
+
+  release:
     needs: [version, windows, android]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
