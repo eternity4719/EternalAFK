@@ -16,7 +16,8 @@ import android.os.PowerManager
  * 挂机保活:前台服务 + 常驻通知 + 不让 CPU 睡的唤醒锁。
  *
  * 挂机的号跑在 Rust 那边的线程里,和界面无关;只要进程活着、CPU 不睡,锁屏、切走、从最近任务里划掉都照样挂。
- * 通知上的「退出」才真的结束进程(号直接断线,统计每分钟落盘一次,最多丢最后一分钟)。
+ * 通知上的「退出」(或设置页的「退出」)才真的结束进程:交给 Rust 先让号下线、统计落盘再结束。
+ * 界面全没了进程不退,是 Rust 那边 android.rs 拦的。
  */
 class AfkService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
@@ -44,7 +45,12 @@ class AfkService : Service() {
         if (intent?.action == ACTION_QUIT) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
-            android.os.Process.killProcess(android.os.Process.myPid())
+            // 交给 Rust:所有号下线、统计落盘再结束进程。库没加载(理论上不会)就直接结束
+            try {
+                nativeQuit()
+            } catch (e: UnsatisfiedLinkError) {
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
         }
         // 进程被系统杀了就别自己拉起来:挂机逻辑跟着界面一起启动,光有服务没用
         return START_NOT_STICKY
@@ -82,6 +88,10 @@ class AfkService : Service() {
         private const val CHANNEL = "afk"
         private const val ID = 1
         private const val ACTION_QUIT = "com.mcyyy.eternal_afk.QUIT"
+
+        /** Rust 那边 android.rs 里实现 */
+        @JvmStatic
+        private external fun nativeQuit()
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, AfkService::class.java))

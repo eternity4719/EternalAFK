@@ -55,7 +55,8 @@ pub enum Cmd {
     MenuClick(String, i32, u16, MenuButton),
     /// 关掉服务器打开的界面
     MenuClose(String),
-    Shutdown,
+    /// 所有号下线、统计落盘、引擎退出;做完了往通道里回一声(用 [`Engine::shutdown`])
+    Shutdown(Option<std::sync::mpsc::Sender<()>>),
 }
 
 /// 点界面格子的方式,和游戏里一样
@@ -97,6 +98,13 @@ impl Engine {
 
     pub fn send(&self, cmd: Cmd) {
         let _ = self.tx.send(cmd);
+    }
+
+    /// 退出程序前调:所有号下线、统计落盘,等引擎做完再返回(最多等 timeout,引擎卡住也不会一直等)
+    pub fn shutdown(&self, timeout: Duration) {
+        let (done, wait) = std::sync::mpsc::channel();
+        self.send(Cmd::Shutdown(Some(done)));
+        let _ = wait.recv_timeout(timeout);
     }
 }
 
@@ -306,13 +314,17 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
                             c.ecs.write().trigger(SetSelectedHotbarSlotEvent { entity: c.entity, slot: slot.min(8) });
                         }
                     }
-                    Cmd::Shutdown => {
+                    Cmd::Shutdown(done) => {
                         let names: Vec<String> = clients.keys().cloned().collect();
                         for name in names {
                             stop_one(&state, &mut clients, &name, "已退出");
                         }
                         save_stats(&state.data_dir, &state.shared.stats.lock());
+                        // 等断开的包发出去
                         tokio::time::sleep(Duration::from_millis(300)).await;
+                        if let Some(done) = done {
+                            let _ = done.send(());
+                        }
                         swarm.exit();
                         return;
                     }

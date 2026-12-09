@@ -1,5 +1,8 @@
-//! 永恒挂机的界面外壳:电脑版和安卓版共用这一份,只有电脑版的东西(托盘、开机自启)在 desktop.rs。
+//! 永恒挂机的界面外壳:电脑版和安卓版共用这一份,只有电脑版的东西(托盘、开机自启)在 desktop.rs,
+//! 只有安卓版的(界面划掉进程不退、补窗口、退出)在 android.rs。
 
+#[cfg(target_os = "android")]
+mod android;
 mod commands;
 #[cfg(desktop)]
 mod desktop;
@@ -21,13 +24,15 @@ pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
     #[cfg(desktop)]
     let builder = desktop::plugins(builder).on_window_event(desktop::on_window_event);
-    let result = builder
+    let app = builder
         .setup(|app| {
             let dir = store::data_dir(app.handle());
             init_logging(&dir);
             app.manage(AppState::new(dir));
             #[cfg(desktop)]
             desktop::setup(app)?;
+            #[cfg(target_os = "android")]
+            android::setup(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -54,13 +59,20 @@ pub fn run() {
             commands::ms_login_start,
             commands::ms_login_wait,
             commands::ms_login_cancel,
+            commands::quit_app,
         ])
-        .run(tauri::generate_context!());
-    if let Err(e) = result {
-        #[cfg(desktop)]
-        webview2::report_startup_error(&e.to_string());
-        #[cfg(mobile)]
-        tracing::error!("启动失败:{e}");
+        .build(tauri::generate_context!());
+    match app {
+        Ok(app) => app.run(|_app, _event| {
+            #[cfg(target_os = "android")]
+            android::on_event(_app, _event);
+        }),
+        Err(e) => {
+            #[cfg(desktop)]
+            webview2::report_startup_error(&e.to_string());
+            #[cfg(mobile)]
+            tracing::error!("启动失败:{e}");
+        }
     }
 }
 

@@ -64,6 +64,6 @@ fn main() {
             }
         }
     }
-    engine.send(Cmd::Shutdown);
+    engine.send(Cmd::Shutdown(None));
     std::thread::sleep(Duration::from_secs(1));
 }

@@ -50,7 +50,7 @@ fn show_main(app: &AppHandle) {
 
 /// 退出:先让所有号下线、统计落盘,再关程序
 fn quit(app: &AppHandle) {
-    app.state::<AppState>().engine.send(Cmd::Shutdown);
+    app.state::<AppState>().engine.send(Cmd::Shutdown(None));
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(900));

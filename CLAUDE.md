@@ -40,6 +40,8 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
 - `bot/src/netsqueeze.rs` + `vendor/azalea-protocol/src/netsqueeze.rs`:NetSqueeze 握手和解压(协议见 D:\projects\NetSqueeze)。
 - `app/src-tauri`:电脑版和安卓版共用 `lib.rs` 的 `run()`;命令转发、配置存取(`store.rs`,电脑版密码 DPAPI)。
   只有电脑版的(托盘、开机自启、单实例、关窗缩托盘)在 `desktop.rs`,缺 WebView2 提示在 `webview2.rs`。
+  只有安卓版的在 `android.rs`:**界面被划掉时 Tauri 会请求退出,必须 `prevent_exit`**(不拦进程就没了,前台服务也保不住);
+  再打开时收 `ActivityRequested` 补主窗口;退出(设置页按钮、通知栏「退出」经 JNI `nativeQuit`)先 `Engine::shutdown` 落盘再结束。
   界面里按 `IS_ANDROID`(ipc.ts)区分平台,全局样式按 `:root[data-platform="android"]`。
 
 ## vendor 里改了 Azalea 什么(改动处都标了「永恒挂机改动」)

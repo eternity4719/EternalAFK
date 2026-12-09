@@ -66,7 +66,14 @@ export function SettingsPage({ config, info, onChange }: { config: AppConfig; in
           <Switch checked={config.auto_start} onChange={(v) => set("auto_start", v)} />
         </Field>
         {IS_ANDROID ? (
-          <div className="note">锁屏、切到别的应用、从最近任务里划掉,都会接着挂。要彻底退出,点通知栏里永恒挂机那条通知上的「退出」。</div>
+          <>
+            <div className="note">锁屏、切到别的应用、从最近任务里划掉,都会接着挂。</div>
+            <Field label="退出程序" hint="所有号下线、统计存好再关掉。通知栏里那条通知上的「退出」也一样">
+              <Button size="small" variant="danger" onClick={() => api.quitApp()}>
+                退出
+              </Button>
+            </Field>
+          </>
         ) : (
           <>
             <Field label="开机自动打开" hint="开机后直接缩在右下角托盘里挂机,不弹窗口">

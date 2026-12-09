@@ -183,6 +183,15 @@ pub fn menu_click(state: State<'_, AppState>, name: String, window: i32, slot: u
     Ok(())
 }
 
+/// 安卓版设置页的「退出」:所有号下线、统计落盘再结束(电脑版退出走托盘菜单)
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    #[cfg(target_os = "android")]
+    crate::android::quit(&app);
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
+}
+
 /// 关掉服务器打开的界面
 #[tauri::command]
 pub fn menu_close(state: State<'_, AppState>, name: String) {

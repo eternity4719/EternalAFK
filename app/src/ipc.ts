@@ -240,4 +240,6 @@ export const api = {
   /** 微软登录:等玩家在浏览器里登完,返回游戏名;取消了报「已取消」 */
   msLoginWait: () => invoke<string>("ms_login_wait"),
   msLoginCancel: () => invoke<void>("ms_login_cancel"),
+  /** 安卓版退出:号下线、统计落盘再结束进程 */
+  quitApp: () => invoke<void>("quit_app"),
 };
