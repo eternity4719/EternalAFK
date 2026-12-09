@@ -84,15 +84,16 @@ pub fn ms_login_cancel(state: State<'_, AppState>) {
 
 #[derive(Serialize)]
 pub struct AppInfo {
-    version: &'static str,
+    /// tauri.conf.json 里的版本号(发版也按它,两边一致;Cargo.toml 的版本不用管)
+    version: String,
     data_dir: String,
     password_lost: bool,
     broken_config: Option<String>,
 }
 
 #[tauri::command]
-pub fn app_info(state: State<'_, AppState>) -> AppInfo {
-    AppInfo { version: env!("CARGO_PKG_VERSION"), data_dir: state.dir.display().to_string(), password_lost: state.password_lost, broken_config: state.broken_config.clone() }
+pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
+    AppInfo { version: app.package_info().version.to_string(), data_dir: state.dir.display().to_string(), password_lost: state.password_lost, broken_config: state.broken_config.clone() }
 }
 
 /// 所有号的实时状态(界面每 0.7 秒拉一次)
