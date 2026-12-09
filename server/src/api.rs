@@ -70,6 +70,16 @@ pub async fn dispatch(host: &Host, cmd: &str, args: Value) -> Result<Value, Stri
             let a: NameSlot<u8> = arg(&args)?;
             ok(host.select_slot(a.name, a.slot))
         }
+        "look" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                name: String,
+                yaw: f32,
+                pitch: f32,
+            }
+            let a: A = arg(&args)?;
+            ok(host.look(a.name, a.yaw, a.pitch)?)
+        }
         "get_logs" => {
             #[derive(serde::Deserialize)]
             struct A {

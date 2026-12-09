@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { styled } from "@linaria/react";
-import { api, type AccountConfig, type AccountStats, type BotView, type CombatConfig, type MapView as MapData } from "../ipc";
+import { api, type AccountConfig, type AccountStats, type BotView, type MapView as MapData } from "../ipc";
 import { usePoll } from "../hooks";
 import { direction, duration, num, worldName } from "../lib/format";
 import { itemName } from "../lib/items";
@@ -9,6 +9,7 @@ import { ChatPanel } from "../components/ChatPanel";
 import { Inventory } from "../components/Inventory";
 import { MenuPanel } from "../components/MenuPanel";
 import { ItemIcon } from "../components/ItemIcon";
+import { LookControl, yawToward } from "../components/LookControl";
 import { MapView } from "../components/MapView";
 import { StatsTables } from "../components/StatsTables";
 import { Button, Card, CardTitle, Empty, Meter, Segmented, StatGrid, Tag } from "../components/ui";
@@ -61,6 +62,7 @@ export function AccountPage({
   name,
   view,
   account,
+  defaultServer,
   onBack,
   onChange,
   onDelete,
@@ -68,6 +70,7 @@ export function AccountPage({
   name: string;
   view: BotView | undefined;
   account: AccountConfig;
+  defaultServer: string;
   onBack: () => void;
   onChange: (a: AccountConfig) => void;
   onDelete: () => void;
@@ -75,6 +78,11 @@ export function AccountPage({
   const [tab, setTab] = useState<Tab>("overview");
   const online = view?.status === "online";
   const busy = view && view.status !== "offline";
+  /** 转视角。钓鱼模式改「固定朝向」的设置(钓鱼时一直按它摆头,直接转会被摆回去),别的模式直接转 */
+  const turn = (yaw: number, pitch: number) => {
+    if (account.mode === "fish") onChange({ ...account, fishing: { ...account.fishing, yaw, pitch } });
+    else void api.look(name, yaw, pitch);
+  };
 
   return (
     <Page>
@@ -105,7 +113,7 @@ export function AccountPage({
       {/* 服务器给号打开了界面(箱子、菜单):不管在哪个页签都顶在最上面,点完关掉就没了 */}
       {online && view?.menu && <MenuPanel name={name} menu={view.menu} />}
 
-      {tab === "overview" && <Overview name={name} view={view} combat={account.combat} onTab={setTab} />}
+      {tab === "overview" && <Overview name={name} view={view} account={account} turn={turn} onTab={setTab} />}
       {tab === "inventory" &&
         (online && view ? (
           <Card>
@@ -115,7 +123,7 @@ export function AccountPage({
         ) : (
           <Empty>上线后才能看背包</Empty>
         ))}
-      {tab === "map" && (online ? <MapTab name={name} /> : <Empty>上线后才能看周围地形</Empty>)}
+      {tab === "map" && (online && view ? <MapTab name={name} view={view} turn={turn} /> : <Empty>上线后才能看周围地形</Empty>)}
       {tab === "chat" && (
         <Card>
           <CardTitle>聊天和记录</CardTitle>
@@ -124,7 +132,7 @@ export function AccountPage({
       )}
       {tab === "settings" && (
         <>
-          <AccountSettings account={account} onChange={onChange} />
+          <AccountSettings account={account} defaultServer={defaultServer} onChange={onChange} />
           <Card>
             <CardTitle>删除这个号</CardTitle>
             <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 13, color: "var(--text-2)" }}>
@@ -153,7 +161,20 @@ function DeleteButton({ onDelete }: { onDelete: () => void }) {
   );
 }
 
-function Overview({ name, view, combat, onTab }: { name: string; view: BotView | undefined; combat: CombatConfig; onTab: (t: Tab) => void }) {
+function Overview({
+  name,
+  view,
+  account,
+  turn,
+  onTab,
+}: {
+  name: string;
+  view: BotView | undefined;
+  account: AccountConfig;
+  turn: (yaw: number, pitch: number) => void;
+  onTab: (t: Tab) => void;
+}) {
+  const combat = account.combat;
   if (!view || view.status !== "online") {
     return (
       <Two>
@@ -248,6 +269,7 @@ function Overview({ name, view, combat, onTab }: { name: string; view: BotView |
             <Empty style={{ padding: 10 }}>附近没人</Empty>
           )}
         </Card>
+        <LookControl view={view} mode={account.mode} turn={turn} />
       </div>
       <Card>
         <CardTitle aside={<Button size="small" variant="ghost" onClick={() => onTab("chat")}>发消息</Button>}>最近的记录</CardTitle>
@@ -257,13 +279,13 @@ function Overview({ name, view, combat, onTab }: { name: string; view: BotView |
   );
 }
 
-function MapTab({ name }: { name: string }) {
+function MapTab({ name, view, turn }: { name: string; view: BotView; turn: (yaw: number, pitch: number) => void }) {
   const map = usePoll<MapData | null>(() => api.map(name), 2000, [name]);
   useEffect(() => () => void api.stopMap(), []);
   return (
     <Card>
-      <CardTitle>周围地形</CardTitle>
-      {map ? <MapView map={map} /> : <Empty>正在画图……(两秒左右)</Empty>}
+      <CardTitle aside={<span style={{ fontSize: 12.5, color: "var(--text-3)" }}>点图上一处,号就转身朝那边</span>}>周围地形</CardTitle>
+      {map ? <MapView map={map} onPick={(dx, dz) => turn(Math.round(yawToward(dx, dz) * 10) / 10, view.pitch)} /> : <Empty>正在画图……(两秒左右)</Empty>}
     </Card>
   );
 }

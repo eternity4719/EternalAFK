@@ -16,6 +16,10 @@ const Wrap = styled.div`
     background: #0a0f14;
   }
 
+  canvas[data-pick] {
+    cursor: crosshair;
+  }
+
   .side {
     flex: 1;
     min-width: 180px;
@@ -72,7 +76,8 @@ function shade(color: number, dh: number): string {
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
 
-export function MapView({ map }: { map: MapData }) {
+/** onPick:点了图上一处,给出相对自己的格数(东 +dx、南 +dz) */
+export function MapView({ map, onPick }: { map: MapData; onPick?: (dx: number, dz: number) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const px = map.size * SCALE;
 
@@ -123,7 +128,20 @@ export function MapView({ map }: { map: MapData }) {
   const near = [...map.dots].sort((a, b) => a.dx * a.dx + a.dz * a.dz - (b.dx * b.dx + b.dz * b.dz)).slice(0, 40);
   return (
     <Wrap>
-      <canvas ref={ref} width={px} height={px} style={{ width: px, height: px }} />
+      <canvas
+        ref={ref}
+        width={px}
+        height={px}
+        style={{ width: px, height: px }}
+        data-pick={onPick ? "" : undefined}
+        onClick={(e) => {
+          if (!onPick) return;
+          // 按实际显示的大小换算(手机上画布可能被缩小)
+          const r = e.currentTarget.getBoundingClientRect();
+          const half = map.size / 2;
+          onPick(((e.clientX - r.left) / r.width) * map.size - half, ((e.clientY - r.top) / r.height) * map.size - half);
+        }}
+      />
       <div className="side">
         <div className="legend">
           <span>

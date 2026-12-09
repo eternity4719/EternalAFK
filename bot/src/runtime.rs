@@ -1,6 +1,13 @@
 //! 每个号在 ECS 里挂的组件:配置(界面改了当场生效)、刷怪/钓鱼/吃东西的运行状态。
 
-use std::{collections::HashMap, sync::Arc, time::Instant};
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
 
 use azalea::{ecs::prelude::*, entity::metadata::Health, prelude::bevy_ecs};
 use parking_lot::RwLock;
@@ -15,11 +22,17 @@ pub struct BotSettings {
     pub cfg: Arc<RwLock<AccountConfig>>,
     /// 事件处理函数只拿得到这个组件,共享数据也挂在这
     pub shared: crate::state::Shared,
+    /// 号改连别的服务器了:这边的实体已经断开不用了,别再往界面上写它的状态(新服务器那边在写)
+    pub retired: Arc<AtomicBool>,
 }
 
 impl BotSettings {
     pub fn cfg(&self) -> parking_lot::RwLockReadGuard<'_, AccountConfig> {
         self.cfg.read()
+    }
+
+    pub fn is_retired(&self) -> bool {
+        self.retired.load(Ordering::Relaxed)
     }
 }
 

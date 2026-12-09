@@ -94,12 +94,18 @@ function Workbench() {
     (next: AppConfig) => {
       // 地址改了要说清楚改成了什么,别只弹一个「已保存」
       const serverChanged = config !== undefined && next.server !== config.server;
+      const moved = next.accounts.find((a) => config?.accounts.some((o) => o.name === a.name && o.server !== a.server));
+      const message = serverChanged
+        ? `默认服务器已改成 ${next.server},没单独填服务器的号下次上线生效`
+        : moved
+          ? `${moved.name} 的服务器已改成 ${moved.server || `默认的 ${next.server}`},下次上线生效`
+          : "已保存";
       setConfig(next);
       window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => {
         api
           .saveConfig(next)
-          .then(() => flash(serverChanged ? `服务器地址已改成 ${next.server},下次上线的号生效` : "已保存"))
+          .then(() => flash(message))
           .catch((e) => flash(String(e), true));
       }, 400);
     },
@@ -149,6 +155,7 @@ function Workbench() {
               name={openAccount.name}
               view={views.find((v) => v.name === openAccount.name)}
               account={openAccount}
+              defaultServer={config.server}
               onBack={() => setOpen(null)}
               onChange={(a) => setAccount(openAccount.name, a)}
               onDelete={() => deleteAccount(openAccount.name)}

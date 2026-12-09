@@ -39,7 +39,12 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
 
 ## 结构
 
-- `bot/src/engine.rs`:一条线程跑 Azalea 的 swarm(所有号共用一个 ECS 和一份世界数据),界面发 `Cmd` 控制、读 `Shared` 拿状态。
+- `bot/src/engine.rs`:**每个服务器一条线程、一个 Azalea swarm**(同一服务器的号共用一个 ECS 和一份世界数据),界面发 `Cmd` 控制、读 `Shared` 拿状态。
+  不同服务器不能放一个 swarm:Azalea 的世界按维度名(`minecraft:overworld`)共用,后进服的号会直接拿前一个服的区块(chunks.rs 的
+  「Skipping parsing chunk」优化)、看到别的服的实体,`WorldName` 又被几十处系统拿来查世界,改键不现实。
+  `Engine` 里的 `Router` 按号的服务器(`AppConfig::server_key_of`,号自己填的优先,空着用默认,不分大小写)把指令分到各组,组按需起;
+  改了号的服务器时还挂着的号留在原组(`placed` 记着),下线后原组 `release_moved` 把它交出去、旧实体打 `retired` 标记不再往界面写。
+  某组地址解析失败时线程里 10 秒重试一次,期间的上线指令记在 `pending`,没号要连这个服了就退出;界面上的号名、删号由 Router 管,各组不碰。
   重连用 Azalea 的按实体 `AutoReconnectDelay`(每次掉线换随机延迟),手动停止时摘掉这个组件再断开。
 - `bot/src/features/`:各功能是 Bevy 系统。出手、用物品的系统排在 `send_position` 之前(和原版 handleKeybinds 在 tick 开头一样)。
 - `bot/src/login.rs`:客户端设置伪装、AuthMe 对话框回填(`authme:prejoin-login/submit` + `{password}`)、行为准则、聊天 /login 兜底。

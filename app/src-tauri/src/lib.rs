@@ -51,6 +51,7 @@ pub fn run() {
             commands::menu_click,
             commands::menu_close,
             commands::select_slot,
+            commands::look,
             commands::get_logs,
             commands::get_map,
             commands::stop_map,

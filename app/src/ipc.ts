@@ -120,6 +120,8 @@ export type AuthKind = "offline" | "microsoft";
 
 export interface AccountConfig {
   name: string;
+  /** 这个号连的服务器,空 = 用设置里的默认服务器 */
+  server: string;
   auth: AuthKind;
   password: string;
   enabled: boolean;
@@ -285,6 +287,8 @@ export const api = {
     invoke<void>("menu_click", { name, window, slot, button }),
   menuClose: (name: string) => invoke<void>("menu_close", { name }),
   selectSlot: (name: string, slot: number) => invoke<void>("select_slot", { name, slot }),
+  /** 转视角:原版角度,水平 0 朝南、90 朝西、180 朝北、-90 朝东;俯仰正数低头 */
+  look: (name: string, yaw: number, pitch: number) => invoke<void>("look", { name, yaw, pitch }),
   logs: (name: string, after: number) => invoke<LogLine[]>("get_logs", { name, after }),
   map: (name: string) => invoke<MapView | null>("get_map", { name }),
   stopMap: () => invoke<void>("stop_map"),

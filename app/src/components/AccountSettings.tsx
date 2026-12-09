@@ -65,7 +65,15 @@ const MODES: [Mode, string][] = [
   ["idle", "只挂着"],
 ];
 
-export function AccountSettings({ account, onChange }: { account: AccountConfig; onChange: (a: AccountConfig) => void }) {
+export function AccountSettings({
+  account,
+  defaultServer,
+  onChange,
+}: {
+  account: AccountConfig;
+  defaultServer: string;
+  onChange: (a: AccountConfig) => void;
+}) {
   const { combat, fishing, survival, automation } = account;
   const set = <K extends keyof AccountConfig>(k: K, v: AccountConfig[K]) => onChange({ ...account, [k]: v });
   const setCombat = (patch: Partial<typeof combat>) => set("combat", { ...combat, ...patch });
@@ -85,6 +93,9 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
         <CardTitle>基本</CardTitle>
         <Field label="挂机方式" hint="改了马上生效,不用重新上线">
           <Segmented value={account.mode} options={MODES} onChange={(v) => set("mode", v)} />
+        </Field>
+        <Field label="服务器" hint="空着就连设置里的默认服务器;不同服务器的号可以同时挂。改了下次上线生效,正挂着的不受影响">
+          <Input value={account.server} placeholder={defaultServer} style={{ width: 180 }} onChange={(e) => set("server", e.target.value.trim())} />
         </Field>
         {account.auth === "microsoft" && (
           <Field label="微软正版" hint="一般不用管。很久没上线、改过微软密码,上线时提示登录过期,就在这里重新登一次">
@@ -176,7 +187,7 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
         <Field label="鱼竿耐久保护" hint="剩余耐久低于这个就换另一根;都不够了会停下提示">
           <NumberInput value={fishing.rod_keep_durability} min={0} max={60} onChange={(v) => setFishing({ rod_keep_durability: v })} />
         </Field>
-        <Field label="固定朝向" hint="不填就用进服时的朝向。先用正常客户端站好、对着水,再交给挂机">
+        <Field label="固定朝向" hint="不填就用进服时的朝向。在线时可以在概览页的「视角」里转好,钓鱼模式下转完自动存到这里">
           <Switch
             checked={fishing.yaw !== null}
             onChange={(v) => setFishing(v ? { yaw: 0, pitch: 30 } : { yaw: null, pitch: null })}

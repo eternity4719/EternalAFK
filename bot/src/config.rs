@@ -8,7 +8,7 @@ pub const DEFAULT_SERVER: &str = "1.mcyyy.com";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
-    /// 服务器地址,可带端口
+    /// 默认服务器地址,可带端口;号自己填了服务器的连自己的
     pub server: String,
     pub accounts: Vec<AccountConfig>,
     /// 掉线后等多久重连(秒,在这个区间里随机取),避开服务器重启那一阵别一窝蜂冲上去
@@ -39,11 +39,26 @@ impl Default for AppConfig {
     }
 }
 
+impl AppConfig {
+    /// 这个号实际连的服务器:自己填了就用自己的,没填用默认的
+    pub fn server_of<'a>(&'a self, account: &'a AccountConfig) -> &'a str {
+        let own = account.server.trim();
+        if own.is_empty() { self.server.trim() } else { own }
+    }
+
+    /// 同一个服务器的号归一组(地址不分大小写)
+    pub fn server_key_of(&self, account: &AccountConfig) -> String {
+        self.server_of(account).to_lowercase()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AccountConfig {
     /// 游戏名(离线服的名字就是账号;正版号是微软账号里的游戏名)
     pub name: String,
+    /// 这个号连的服务器,空 = 用设置里的默认服务器
+    pub server: String,
     pub auth: AuthKind,
     /// AuthMe 密码。落盘时由界面层加密,内核拿到的是明文
     pub password: String,
@@ -60,6 +75,7 @@ impl Default for AccountConfig {
     fn default() -> Self {
         Self {
             name: String::new(),
+            server: String::new(),
             auth: AuthKind::Offline,
             password: String::new(),
             enabled: true,

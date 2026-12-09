@@ -95,6 +95,11 @@ pub fn select_slot(host: State<'_, Host>, name: String, slot: u8) {
 }
 
 #[tauri::command]
+pub fn look(host: State<'_, Host>, name: String, yaw: f32, pitch: f32) -> Result<(), String> {
+    host.look(name, yaw, pitch)
+}
+
+#[tauri::command]
 pub fn get_logs(host: State<'_, Host>, name: String, after: u64) -> Vec<LogLine> {
     host.logs(&name, after)
 }

@@ -167,6 +167,17 @@ impl Host {
         self.engine.send(Cmd::Select(name, slot));
     }
 
+    /// 转视角(原版角度:水平 0 朝南、90 朝西,俯仰正数低头)
+    pub fn look(&self, name: String, yaw: f32, pitch: f32) -> Result<(), String> {
+        if !yaw.is_finite() || !pitch.is_finite() {
+            return Err("角度不对".into());
+        }
+        // 水平角规整到 -180~180,和游戏里 F3 显示的一样
+        let yaw = (yaw + 180.0).rem_euclid(360.0) - 180.0;
+        self.engine.send(Cmd::Look(name, yaw, pitch.clamp(-90.0, 90.0)));
+        Ok(())
+    }
+
     pub fn logs(&self, name: &str, after: u64) -> Vec<LogLine> {
         self.engine.shared.logs.lock().since(name, after)
     }

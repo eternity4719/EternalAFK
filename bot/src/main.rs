@@ -1,4 +1,4 @@
-//! 开发用的命令行测试程序:读仓库根的 dev-server.txt(第一行服务器,之后每行一个号:游戏名 密码 模式),
+//! 开发用的命令行测试程序:读仓库根的 dev-server.txt(第一行默认服务器,之后每行一个号:游戏名 密码 模式 [这个号单独连的服务器]),
 //! 用引擎把所有号连上去,每 5 秒打印一次状态;跑满 AFK_SECS 秒(默认 60)退出。日志级别用 AFK_LOG 调。
 
 use std::time::Duration;
@@ -29,6 +29,7 @@ fn main() {
                 name,
                 password,
                 mode,
+                server: parts.next().unwrap_or("").to_owned(),
                 ..Default::default()
             }
         })
@@ -53,12 +54,14 @@ fn main() {
             if let Some(v) = engine.shared.views.read().get(&name.to_lowercase()) {
                 let held = v.inventory.get(36 + v.held_slot as usize).map(|s| s.id.clone()).unwrap_or_default();
                 println!(
-                    "[状态 {name}] {:?} {} | {} | 手上第 {} 格 {held} | {:?} | 血 {:.0} 饱食 {} | 击杀 {} 渔获 {} | 怪 {} 人 {} | 提示 {:?}",
+                    "[状态 {name}] {:?} {} | {} | 手上第 {} 格 {held} | {:?} 朝 {:.0}/{:.0} | 血 {:.0} 饱食 {} | 击杀 {} 渔获 {} | 怪 {} 人 {} | 提示 {:?}",
                     v.status,
                     v.status_text,
                     v.activity,
                     v.held_slot,
                     v.pos.map(|p| [p[0] as i32, p[1] as i32, p[2] as i32]),
+                    v.yaw,
+                    v.pitch,
                     v.health,
                     v.food,
                     v.kills,

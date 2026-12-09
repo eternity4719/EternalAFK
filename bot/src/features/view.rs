@@ -91,6 +91,9 @@ pub fn snapshot(
     for (bot, settings, pos, world, look, health, hunger, xp, inv, tab, (combat, fish, eat, mut session, mut alerts, tps, profile)) in
         &mut bots
     {
+        if settings.is_retired() {
+            continue;
+        }
         let in_game = pos.is_some() && hunger.is_some();
         // 在线时长:每次快照把这段时间累计进统计
         let elapsed = session.last_online_tick.elapsed();

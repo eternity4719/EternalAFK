@@ -178,6 +178,8 @@ export function AccountsPage({
   const catches = views.reduce((a, v) => a + v.catches, 0);
   const modeOf = (name: string) => config.accounts.find((a) => a.name === name)?.mode ?? "farm";
   const isMicrosoft = (name: string) => config.accounts.find((a) => a.name === name)?.auth === "microsoft";
+  /** 单独填了服务器的号,卡片上标出来 */
+  const ownServer = (name: string) => config.accounts.find((a) => a.name === name)?.server ?? "";
 
   return (
     <Page>
@@ -208,7 +210,7 @@ export function AccountsPage({
         <Empty>
           还没有账号。点右上角「添加账号」,填游戏名和服务器的登录密码就能开始挂机。
           <br />
-          一个程序可以挂很多个号,所有号共用一份世界数据,很省内存。
+          一个程序可以挂很多个号,还能分别挂在不同的服务器上;同一个服务器的号共用一份世界数据,很省内存。
         </Empty>
       ) : (
         <Grid>
@@ -235,6 +237,7 @@ export function AccountsPage({
                   </Button>
                 </div>
                 <div className="status">{statusLine(v)}</div>
+                {ownServer(v.name) && <div className="status">服务器 {ownServer(v.name)}</div>}
                 {v.status === "online" && (
                   <>
                     <Meter name="血量" value={v.health} max={v.max_health || 20} color="#f87171" text={`${v.health.toFixed(0)} / ${(v.max_health || 20).toFixed(0)}`} />
