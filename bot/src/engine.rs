@@ -154,9 +154,40 @@ fn run(state: EngineState) {
                     }
                 });
             }
-            tokio::time::sleep(Duration::from_secs(10)).await;
+            if !wait_retry(&state).await {
+                return;
+            }
         }
     });
+}
+
+/// 引擎没起来(启动时地址解析失败)等着重试的这 10 秒:控制循环还没起,界面发来的指令只能在这里收。
+/// 新配置照收,地址改了马上重试;要退出就存好统计退出(返回 false);上线之类的先丢掉(界面上显示着连不上)
+async fn wait_retry(state: &EngineState) -> bool {
+    let server = state.config.read().server.clone();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        let cmd = state.rx.lock().as_mut().and_then(|rx| rx.try_recv().ok());
+        match cmd {
+            Some(Cmd::SetConfig(cfg)) => {
+                let changed = cfg.server != server;
+                *state.config.write() = cfg;
+                if changed {
+                    return true;
+                }
+            }
+            Some(Cmd::Shutdown(done)) => {
+                save_stats(&state.data_dir, &state.shared.stats.lock());
+                if let Some(done) = done {
+                    let _ = done.send(());
+                }
+                return false;
+            }
+            Some(_) => {}
+            None => tokio::time::sleep(Duration::from_millis(200)).await,
+        }
+    }
+    true
 }
 
 async fn handle_swarm(swarm: Swarm, event: SwarmEvent, state: EngineState) -> anyhow::Result<()> {
