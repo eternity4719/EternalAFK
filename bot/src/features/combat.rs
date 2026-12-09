@@ -164,11 +164,14 @@ pub fn combat_tick(
                 } else if !owned {
                     alerts.push(format!("背包里没有{name}"));
                 }
+                // 追怪追到一半手上的弓被换掉了:先停下,别接着走完上一段路
+                stop_chase(bot, &mut state, true, &mut stops);
                 continue;
             }
             let arrows = inv.inventory_menu.slots()[MAIN_START..=OFFHAND].iter().any(items::is_arrow);
             if !arrows && !items::crossbow_loaded(held_stack) {
                 alerts.push("没有箭了,停手");
+                stop_chase(bot, &mut state, true, &mut stops);
                 continue;
             }
         }
