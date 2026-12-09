@@ -394,7 +394,8 @@ fn sync_config(swarm: &Swarm, state: &EngineState, account_cfgs: &mut HashMap<St
     {
         let mut passwords = state.passwords.0.write();
         passwords.clear();
-        for a in &cfg.accounts {
+        // 没填密码的号不进表:不然遇到 AuthMe 会拿空密码去登,默认密码错就踢,反复被踢还可能连 IP 一起封
+        for a in cfg.accounts.iter().filter(|a| !a.password.is_empty()) {
             passwords.insert(a.name.to_lowercase(), a.password.clone());
         }
     }
