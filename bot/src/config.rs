@@ -42,8 +42,9 @@ impl Default for AppConfig {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AccountConfig {
-    /// 游戏名(离线服的名字就是账号)
+    /// 游戏名(离线服的名字就是账号;正版号是微软账号里的游戏名)
     pub name: String,
+    pub auth: AuthKind,
     /// AuthMe 密码。落盘时由界面层加密,内核拿到的是明文
     pub password: String,
     /// 参与"全部启动"
@@ -59,6 +60,7 @@ impl Default for AccountConfig {
     fn default() -> Self {
         Self {
             name: String::new(),
+            auth: AuthKind::Offline,
             password: String::new(),
             enabled: true,
             mode: Mode::Farm,
@@ -68,6 +70,16 @@ impl Default for AccountConfig {
             automation: AutomationConfig::default(),
         }
     }
+}
+
+/// 怎么进服
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthKind {
+    /// 离线登录:只报个名字,给没开正版验证的服务器用
+    Offline,
+    /// 微软正版登录,令牌见 [`crate::microsoft`]
+    Microsoft,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

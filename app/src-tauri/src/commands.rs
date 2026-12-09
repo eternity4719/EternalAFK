@@ -5,12 +5,14 @@ use std::{collections::BTreeMap, path::PathBuf};
 use eternal_bot::{
     config::{AccountConfig, AppConfig},
     engine::{Cmd, Engine, MenuButton},
+    microsoft::{self, DeviceCodeResponse},
     state::{AccountStats, BotView, LogLine, MapView},
 };
 use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
+use tokio::task::AbortHandle;
 
 use crate::store;
 
@@ -20,6 +22,46 @@ pub struct AppState {
     pub dir: PathBuf,
     /// 配置是从别的电脑拷过来的,密码解不开
     pub password_lost: bool,
+    /// 微软登录:要到了登录码、还没开始等的那一份
+    pub ms_code: Mutex<Option<DeviceCodeResponse>>,
+    /// 微软登录:正在等玩家登录的任务,取消时掐掉
+    pub ms_wait: Mutex<Option<AbortHandle>>,
+}
+
+#[derive(Serialize)]
+pub struct MsCode {
+    code: String,
+    url: String,
+}
+
+/// 微软登录第一步:要登录码。界面显示码、打开登录页,然后调 ms_login_wait
+#[tauri::command]
+pub async fn ms_login_start(state: State<'_, AppState>) -> Result<MsCode, String> {
+    let res = microsoft::link_code().await?;
+    let code = MsCode { url: format!("{}?otc={}", res.verification_uri, res.user_code), code: res.user_code.clone() };
+    *state.ms_code.lock() = Some(res);
+    Ok(code)
+}
+
+/// 微软登录第二步:等玩家在浏览器里登完,返回游戏名
+#[tauri::command]
+pub async fn ms_login_wait(state: State<'_, AppState>) -> Result<String, String> {
+    let code = state.ms_code.lock().take().ok_or("先要登录码")?;
+    let dir = state.dir.clone();
+    let task = tokio::spawn(async move { microsoft::finish(code, &dir).await });
+    if let Some(old) = state.ms_wait.lock().replace(task.abort_handle()) {
+        old.abort();
+    }
+    task.await.map_err(|_| "已取消".to_owned())?
+}
+
+/// 关掉登录窗口:不等了
+#[tauri::command]
+pub fn ms_login_cancel(state: State<'_, AppState>) {
+    state.ms_code.lock().take();
+    if let Some(task) = state.ms_wait.lock().take() {
+        task.abort();
+    }
 }
 
 #[derive(Serialize)]

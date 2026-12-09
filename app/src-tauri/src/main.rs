@@ -31,7 +31,7 @@ fn main() {
     init_logging(&dir);
     let (config, password_lost) = store::load(&dir);
     let engine = Engine::start(config.clone(), dir.clone());
-    let state = AppState { engine, config: Mutex::new(config), dir, password_lost };
+    let state = AppState { engine, config: Mutex::new(config), dir, password_lost, ms_code: Mutex::new(None), ms_wait: Mutex::new(None) };
     let start_hidden = std::env::args().any(|a| a == TRAY_ARG);
 
     let result = tauri::Builder::default()
@@ -79,6 +79,9 @@ fn main() {
             commands::get_stats,
             commands::reset_stats,
             commands::open_data_dir,
+            commands::ms_login_start,
+            commands::ms_login_wait,
+            commands::ms_login_cancel,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

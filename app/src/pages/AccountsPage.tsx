@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { styled } from "@linaria/react";
-import { api, type AccountConfig, type BotView, type Mode } from "../ipc";
+import { api, type AccountConfig, type AuthKind, type BotView, type Mode } from "../ipc";
 import { direction, duration, num } from "../lib/format";
+import { MicrosoftLogin } from "../components/MicrosoftLogin";
 import { Button, CardTitle, Dialog, Empty, Field, Input, Meter, Segmented, Tag } from "../components/ui";
 
 const Page = styled.div`
@@ -168,6 +169,7 @@ export function AccountsPage({
   const killsPerMin = views.reduce((a, v) => a + (v.status === "online" ? v.kills_per_min : 0), 0);
   const catches = views.reduce((a, v) => a + v.catches, 0);
   const modeOf = (name: string) => config.accounts.find((a) => a.name === name)?.mode ?? "farm";
+  const isMicrosoft = (name: string) => config.accounts.find((a) => a.name === name)?.auth === "microsoft";
 
   return (
     <Page>
@@ -210,6 +212,7 @@ export function AccountsPage({
                 <div className="head">
                   <span className="dot" data-s={v.status} />
                   <span className="name">{v.name}</span>
+                  {isMicrosoft(v.name) && <Tag data-tone="success">正版</Tag>}
                   <Tag data-tone={mode === "fish" ? "accent" : mode === "farm" ? "danger" : undefined}>{MODE_LABEL[mode]}</Tag>
                   <Button
                     size="small"
@@ -285,16 +288,19 @@ export function AccountsPage({
 }
 
 function AddDialog({ existing, onClose, onAdd }: { existing: string[]; onClose: () => void; onAdd: (a: AccountConfig) => Promise<void> }) {
+  const [auth, setAuth] = useState<AuthKind>("offline");
   const [name, setName] = useState("");
+  const [msName, setMsName] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<Mode>("farm");
   const [error, setError] = useState("");
   const submit = async () => {
-    const n = name.trim();
+    const n = auth === "microsoft" ? msName : name.trim();
+    if (auth === "microsoft" && !n) return setError("先登录微软账号");
     if (!/^[A-Za-z0-9_]{1,16}$/.test(n)) return setError("游戏名只能用英文字母、数字、下划线,最多 16 个字");
     if (existing.includes(n.toLowerCase())) return setError("这个号已经加过了");
     try {
-      await onAdd({ ...(await api.defaultAccount()), name: n, password, mode });
+      await onAdd({ ...(await api.defaultAccount()), name: n, auth, password, mode });
       onClose();
     } catch (e) {
       setError(String(e));
@@ -303,10 +309,40 @@ function AddDialog({ existing, onClose, onAdd }: { existing: string[]; onClose: 
   return (
     <Dialog onClose={onClose}>
       <CardTitle>添加账号</CardTitle>
-      <Field label="游戏名">
-        <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
+      <Field label="登录方式" hint={auth === "offline" ? "只填名字就能进,给没开正版验证的服务器用" : "开了正版验证的服务器要用这个,得有买了 Minecraft 的微软账号"}>
+        <Segmented
+          value={auth}
+          options={[
+            ["offline", "离线"],
+            ["microsoft", "微软正版"],
+          ]}
+          onChange={(v) => {
+            setAuth(v);
+            setError("");
+          }}
+        />
       </Field>
-      <Field label="登录密码" hint="服务器 /login 用的密码,加密存在这台电脑上">
+      {auth === "offline" ? (
+        <Field label="游戏名">
+          <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
+        </Field>
+      ) : (
+        <Field label="微软账号">
+          {msName ? (
+            <span>
+              已登录:<b>{msName}</b>
+            </span>
+          ) : (
+            <MicrosoftLogin
+              onDone={(n) => {
+                setMsName(n);
+                setError(existing.includes(n.toLowerCase()) ? `${n} 已经加过了` : "");
+              }}
+            />
+          )}
+        </Field>
+      )}
+      <Field label="登录密码" hint={auth === "offline" ? "服务器 /login 用的密码,加密存在这台电脑上" : "服务器还要 /login 的才填,一般空着"}>
         <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: 180 }} onKeyDown={(e) => e.key === "Enter" && submit()} />
       </Field>
       <Field label="挂机方式">

@@ -60,8 +60,12 @@ export interface AutomationConfig {
   idle_command: string;
 }
 
+/** 离线登录(只报名字,没开正版验证的服)/ 微软正版登录 */
+export type AuthKind = "offline" | "microsoft";
+
 export interface AccountConfig {
   name: string;
+  auth: AuthKind;
   password: string;
   enabled: boolean;
   mode: Mode;
@@ -228,4 +232,9 @@ export const api = {
   stats: () => invoke<Record<string, AccountStats>>("get_stats"),
   resetStats: (name: string) => invoke<void>("reset_stats", { name }),
   openDataDir: () => invoke<void>("open_data_dir"),
+  /** 微软登录:要登录码(url 已经带上了这串码) */
+  msLoginStart: () => invoke<{ code: string; url: string }>("ms_login_start"),
+  /** 微软登录:等玩家在浏览器里登完,返回游戏名;取消了报「已取消」 */
+  msLoginWait: () => invoke<string>("ms_login_wait"),
+  msLoginCancel: () => invoke<void>("ms_login_cancel"),
 };

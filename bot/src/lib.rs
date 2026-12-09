@@ -7,6 +7,7 @@ pub mod engine;
 pub mod features;
 pub mod items;
 pub mod login;
+pub mod microsoft;
 pub mod netsqueeze;
 pub mod runtime;
 pub mod state;

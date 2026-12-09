@@ -34,7 +34,7 @@ export function SettingsPage({ config, info, onChange }: { config: AppConfig; in
         <CardTitle>服务器</CardTitle>
         <Field
           label="服务器地址"
-          hint="哪个服务器都行:离线登录、支持 26.1 客户端(或装了 ViaVersion)的就能进。改了之后下次上线的号连新地址,已经在线的不受影响"
+          hint="哪个服务器都行:支持 26.1 客户端(或装了 ViaVersion)的就能进,开了正版验证的服务器,号要用微软正版登录。改了之后下次上线的号连新地址,已经在线的不受影响"
         >
           <Input value={config.server} style={{ width: 200 }} onChange={(e) => set("server", e.target.value.trim())} />
         </Field>

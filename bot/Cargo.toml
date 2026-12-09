@@ -5,8 +5,10 @@ edition = "2024"
 publish = false
 
 [dependencies]
-# 不要 packet-event(每个包都往事件通道里塞一份,用不上)、online-mode(只连离线服)、log(和自己的日志订阅冲突)
-azalea = { version = "0.16.0", default-features = false, features = ["serde"] }
+# 不要 packet-event(每个包都往事件通道里塞一份,用不上)、log(和自己的日志订阅冲突);online-mode 是微软正版登录
+azalea = { version = "0.16.0", default-features = false, features = ["serde", "online-mode"] }
+# 和 azalea-auth 用同一个版本,微软登录时直接把客户端传给它
+reqwest = { version = "0.13", default-features = false }
 azalea-inventory = "0.16.0"
 azalea-chat = "0.16.0"
 serde = { version = "1", features = ["derive"] }

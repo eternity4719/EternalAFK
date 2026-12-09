@@ -27,9 +27,10 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tracing::{info, warn};
 
 use crate::{
-    config::{AccountConfig, AppConfig},
+    config::{AccountConfig, AppConfig, AuthKind},
     features::FeaturesPlugin,
     login::{LoginPlugin, Passwords},
+    microsoft,
     netsqueeze::NetSqueezePlugin,
     runtime::BotSettings,
     state::{AccountStats, Shared, SharedPlugin, Status},
@@ -396,17 +397,34 @@ async fn start_one(
         warn!("没有这个号的配置: {name}");
         return;
     };
-    let real_name = cfg.read().name.clone();
+    let (real_name, auth) = {
+        let c = cfg.read();
+        (c.name.clone(), c.auth)
+    };
     if clients.get(&key).is_some_and(|c| c.logged_in()) {
         return;
     }
     state.shared.view_mut(&real_name, |v| {
         v.status = Status::Connecting;
-        v.status_text = "正在连接".into();
+        v.status_text = if auth == AuthKind::Microsoft { "正在验证微软账号".into() } else { "正在连接".into() };
     });
+    let account = match auth {
+        AuthKind::Offline => Account::offline(&real_name),
+        AuthKind::Microsoft => match microsoft::account(&real_name, &state.data_dir).await {
+            Ok(a) => a,
+            Err(e) => {
+                state.shared.log(&real_name, "warn", e.clone());
+                state.shared.view_mut(&real_name, |v| {
+                    v.status = Status::Offline;
+                    v.status_text = e;
+                });
+                return;
+            }
+        },
+    };
     state.shared.log(&real_name, "info", "开始连接服务器");
     let settings = BotSettings { name: real_name.clone(), cfg, shared: state.shared.clone() };
-    let client = swarm.add(&Account::offline(&real_name), settings).await;
+    let client = swarm.add(&account, settings).await;
     let range = (state.config.read().reconnect_min_secs, state.config.read().reconnect_max_secs);
     client.ecs.write().entity_mut(client.entity).insert(AutoReconnectDelay::new(random_delay(&range)));
     clients.insert(key, client);

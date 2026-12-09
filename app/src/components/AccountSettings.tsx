@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { styled } from "@linaria/react";
 import type { AccountConfig, FullAction, KeywordRule, Mode, TargetSort, TimedRule } from "../ipc";
+import { MicrosoftLogin } from "./MicrosoftLogin";
 import { MobPickerField } from "./MobPicker";
 import { Button, Card, CardTitle, Field, Input, Segmented, Select, Switch, Textarea } from "./ui";
 
@@ -96,7 +97,17 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
         <Field label="挂机方式" hint="改了马上生效,不用重新上线">
           <Segmented value={account.mode} options={MODES} onChange={(v) => set("mode", v)} />
         </Field>
-        <Field label="登录密码" hint="服务器的 /login 密码。只存在这台电脑上,加密保存">
+        {account.auth === "microsoft" && (
+          <Field label="微软正版" hint="一般不用管。很久没上线、改过微软密码,上线时提示登录过期,就在这里重新登一次">
+            <MicrosoftLogin
+              label="重新登录微软账号"
+              onDone={(n) => {
+                if (n.toLowerCase() !== account.name.toLowerCase()) throw new Error(`登的是 ${n},不是 ${account.name}。要加这个号请回列表页「添加账号」`);
+              }}
+            />
+          </Field>
+        )}
+        <Field label="登录密码" hint={account.auth === "microsoft" ? "服务器还要 /login 的才填,一般空着" : "服务器的 /login 密码。只存在这台电脑上,加密保存"}>
           <Input type={showPw ? "text" : "password"} value={account.password} style={{ width: 160 }} onChange={(e) => set("password", e.target.value)} />
           <Button size="small" variant="ghost" onClick={() => setShowPw(!showPw)}>
             {showPw ? "隐藏" : "显示"}
