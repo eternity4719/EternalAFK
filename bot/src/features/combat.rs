@@ -174,7 +174,9 @@ pub fn combat_tick(
             }
             // 沿视线到碰撞箱的距离(眼睛在箱子里算 0)
             let Some(reach) = reach_along(&bbox, eye, aim) else { continue };
-            any_in_reach |= reach <= range;
+            // 够得着还得看得见:隔着墙、地板的不算,不然追怪时号会为了一只打不着的怪一直站着
+            let in_reach = reach <= range && visible(chunks, eye, &bbox.deflate_all(AIM_SHRINK));
+            any_in_reach |= in_reach;
             if !can_swing || reach > range + 1.5 {
                 continue;
             }
@@ -195,10 +197,8 @@ pub fn combat_tick(
             // 剑横扫会把挨打那只旁边一格内的怪一起击退 0.4 格,我们这边要过一两 tick 才看得到
             let swept = state.recent_hit_pos.iter().any(|(t, p)| tick.0.saturating_sub(*t) <= SWEEP_TICKS && p.distance_to(aim) < 2.0);
             let margin = receding * 2.0 + if swept { SWEEP_MARGIN } else { 0.0 };
-            if reach + margin > range {
-                continue;
-            }
-            if !visible(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) {
+            // 留了余量还够得着(那就一定在 range 里),再看看得见
+            if reach + margin > range || !in_reach {
                 continue;
             }
 
