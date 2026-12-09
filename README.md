@@ -24,7 +24,8 @@
 - **看得清楚**:每个号的血量、饱食、坐标、手上的东西、背包(带物品图标)、周围地形图(怪、玩家、掉落物)、聊天记录;
   击杀按怪物种类、渔获按物品分开统计,按天画图,存在本机。
 - **省流**:服务器装了 [NetSqueeze](https://github.com/eternity4719/NetSqueeze) 的话,自动用它的流式压缩。
-- **桌面程序**:一个 exe 双击就用,不用安装、不用装 Java;关窗口缩到托盘接着挂,可以开机自动挂机。
+- **电脑版**:一个 exe 双击就用,不用安装、不用装 Java;关窗口缩到托盘接着挂,可以开机自动挂机。
+- **安卓版**:功能和电脑版一样;锁屏、切到别的应用、从最近任务里划掉都接着挂,通知栏里那条通知上点「退出」才结束。
 
 ## 能连哪些服务器
 
@@ -44,7 +45,9 @@
 
 ## 下载和使用
 
-到 [永恒世界官网](https://4.mcyyy.com/resources/afk) 下载 `永恒挂机.exe`,双击运行:
+到 [永恒世界官网](https://4.mcyyy.com/resources/afk) 或本仓库的 [Releases](https://github.com/eternity4719/EternalAFK/releases) 下载:
+电脑用 exe,双击运行;安卓手机装 apk(只支持 64 位手机,安卓 8 以上),第一次打开时通知权限和「忽略电池优化」都点允许,
+不然锁屏一会儿就会被系统断网。
 
 1. 要挂别的服务器,先在「设置」里改服务器地址;
 2. 点「添加账号」,填游戏名和服务器的登录密码;
@@ -54,7 +57,7 @@
 配置、统计和日志存在 exe 旁边的「永恒挂机数据」文件夹(放在写不进去的位置时改存 `%APPDATA%\EternalAFK`)。
 密码用 Windows 的 DPAPI 加密,只有这台电脑的这个 Windows 用户解得开。
 
-需要 Windows 10/11 和 WebView2 运行时(Win11 自带,Win10 绝大多数已经有;没有的话程序会提示去哪下载)。
+电脑版需要 Windows 10/11 和 WebView2 运行时(Win11 自带,Win10 绝大多数已经有;没有的话程序会提示去哪下载)。
 
 ## 从源码构建
 
@@ -66,7 +69,12 @@ npm install
 npx tauri build --no-bundle   # 产物:target/release/永恒挂机.exe
 ```
 
+安卓版:装好 Android SDK、NDK 和 JDK 21,设好 `ANDROID_HOME`、`NDK_HOME`,然后 `npx tauri android build --apk --target aarch64`。
+没有签名配置(`app/src-tauri/gen/android/keystore.properties`)时出的是未签名的包。
+
 只编机器人内核和命令行测试程序:`cargo build -p eternal-bot`。
+
+推 `v` 开头的标签,GitHub Actions 会自动编好 exe 和 apk 挂到草稿 Release(见 `.github/workflows/release.yml`)。
 
 ## 目录
 
