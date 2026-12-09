@@ -164,6 +164,8 @@ features = [
     "io-util",
     "net",
     "macros",
+    # 永恒挂机改动:解析地址加超时(resolve.rs)
+    "time",
 ]
 
 [dependencies.tokio-util]

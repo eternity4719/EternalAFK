@@ -3,6 +3,7 @@
 use std::{
     net::{IpAddr, SocketAddr},
     sync::LazyLock,
+    time::Duration,
 };
 
 pub use hickory_resolver::ResolveError;
@@ -25,22 +26,29 @@ static RESOLVER: LazyLock<TokioResolver> = LazyLock::new(|| {
             // 永恒挂机改动:读不到系统 DNS 设置(安卓上没有 /etc/resolv.conf)时原版退到 Google DNS,
             // 国内经常连不上;改成阿里、腾讯的公共 DNS,Google 垫底
             warn!("System DNS resolver unavailable; falling back to public DNS.");
-            let ips = [
-                IpAddr::from([223, 5, 5, 5]),
-                IpAddr::from([119, 29, 29, 29]),
-                IpAddr::from([8, 8, 8, 8]),
-            ];
-            TokioResolver::builder_with_config(
-                ResolverConfig::from_parts(
-                    None,
-                    Vec::new(),
-                    NameServerConfigGroup::from_ips_clear(&ips, 53, true),
-                ),
-                TokioConnectionProvider::default(),
-            )
+            public_builder()
         })
         .build()
 });
+
+/// 永恒挂机改动:系统 DNS 查 SRV 没回应时补问的公共 DNS
+static PUBLIC_RESOLVER: LazyLock<TokioResolver> = LazyLock::new(|| public_builder().build());
+
+/// 永恒挂机改动:SRV 查询每一路最多等多久
+const SRV_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// 永恒挂机改动:阿里、腾讯的公共 DNS,Google 垫底
+fn public_builder() -> hickory_resolver::ResolverBuilder<TokioConnectionProvider> {
+    let ips = [
+        IpAddr::from([223, 5, 5, 5]),
+        IpAddr::from([119, 29, 29, 29]),
+        IpAddr::from([8, 8, 8, 8]),
+    ];
+    TokioResolver::builder_with_config(
+        ResolverConfig::from_parts(None, Vec::new(), NameServerConfigGroup::from_ips_clear(&ips, 53, true)),
+        TokioConnectionProvider::default(),
+    )
+}
 
 /// Resolve a Minecraft server address into an IP address and port.
 ///
@@ -58,6 +66,20 @@ async fn resolve_ip_without_redirects(address: &ServerAddr) -> Result<SocketAddr
     if let Ok(ip) = address.host.parse::<IpAddr>() {
         // no need to do a lookup
         return Ok(SocketAddr::new(ip, address.port));
+    }
+
+    // 永恒挂机改动:先走系统的解析(和原版客户端、浏览器一样,系统里配的 DNS、hosts、代理软件都认),
+    // 有 IPv4 先用 IPv4;系统解析不出来再用 hickory 自己查
+    if let Ok(Ok(addrs)) = tokio::time::timeout(
+        Duration::from_secs(10),
+        tokio::net::lookup_host((address.host.as_str(), address.port)),
+    )
+    .await
+    {
+        let addrs: Vec<SocketAddr> = addrs.collect();
+        if let Some(addr) = addrs.iter().find(|a| a.is_ipv4()).or(addrs.first()) {
+            return Ok(*addr);
+        }
     }
 
     let name = Name::from_ascii(&address.host)?;
@@ -78,8 +100,19 @@ async fn resolve_srv_redirect(address: &ServerAddr) -> Result<ServerAddr, Resolv
         return Err(ResolveError::from("Port must be 25565 to do a SRV lookup"));
     }
 
+    // 永恒挂机改动:有的路由器、加速器、代理软件对 SRV 查询不回应,原版一直等到超时
+    // (玩家实测每次卡 80 秒再报解析失败,无限重试)。系统 DNS 最多等 3 秒,没回应再问公共 DNS 3 秒,
+    // 还不行就当没有 SRV、按填的地址直接连(原版客户端也是这样)
     let query = format!("_minecraft._tcp.{}", address.host);
-    let res = RESOLVER.srv_lookup(query).await?;
+    let res = match tokio::time::timeout(SRV_TIMEOUT, RESOLVER.srv_lookup(query.clone())).await {
+        Ok(Ok(res)) => res,
+        // 明确说了没有这条记录,就是没有,不用再问
+        Ok(Err(e)) if e.is_no_records_found() => return Err(e),
+        _ => match tokio::time::timeout(SRV_TIMEOUT, PUBLIC_RESOLVER.srv_lookup(query)).await {
+            Ok(res) => res?,
+            Err(_) => return Err(ResolveError::from("SRV lookup timed out")),
+        },
+    };
 
     let srv = res
         .iter()

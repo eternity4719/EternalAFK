@@ -63,7 +63,11 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
 2. **按钮点击包的 NBT 缺长度前缀**(`custom_click_action`,原版 `lengthPrefixed(65536)`):AuthMe 对话框一提交就被踢。
 3. **NetSqueeze 解压**:读包层看到配置阶段的 `netsqueeze:enable` 就切到「帧长 + 共享 raw deflate 流」格式。
 4. **攻击后减速**(`azalea-client/.../attack.rs`):原版只在疾跑攻击/带击退时才 ×0.6、取消疾跑,Azalea 每次都减,挨打被击退时 Grim 报 Simulation。
-5. **DNS 兜底**(`azalea-protocol/src/resolve.rs`):读不到系统 DNS 设置(安卓没有 /etc/resolv.conf)时原版退到 Google DNS,国内常连不上,改成阿里、腾讯公共 DNS 在前。
+5. **DNS**(`azalea-protocol/src/resolve.rs`):
+   - 读不到系统 DNS 设置(安卓没有 /etc/resolv.conf)时原版退到 Google DNS,国内常连不上,改成阿里、腾讯公共 DNS 在前。
+   - SRV 查询加 3 秒超时,系统 DNS 没回应再问公共 DNS,都不行按填的地址连(2026-12-09 玩家报:默认地址查 SRV 每次卡 80 秒报解析失败,
+     有的路由器、加速器不回应 SRV;默认地址的 SRV 指向 `mcip` 那个域名的 25566 端口,玩家手填那个就好了)。
+   - 查 IP 先走系统解析(和原版客户端、浏览器一样认系统 DNS、hosts、代理软件),不行再用 hickory。
 
 ## 踩过的坑(都已处理,改相关代码前先看)
 
