@@ -15,8 +15,7 @@
 [![Rust](https://img.shields.io/badge/Rust-Azalea-dea584?logo=rust&logoColor=white)](https://github.com/azalea-rs/azalea)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white)](https://tauri.app)
 
-[**⬇ 下载电脑版**](https://github.com/eternity4719/EternalAFK/releases/latest/download/EternalAFK-windows.exe) ·
-[**⬇ 下载安卓版**](https://github.com/eternity4719/EternalAFK/releases/latest/download/EternalAFK-android.apk) ·
+[**⬇ 下载最新版**](https://github.com/eternity4719/EternalAFK/releases/latest) ·
 [**🐳 Docker 版**](#docker-版网页版) ·
 [官网介绍](https://4.mcyyy.com/resources/afk) ·
 [更新记录](https://github.com/eternity4719/EternalAFK/releases)
@@ -90,12 +89,14 @@ Docker 版放在云服务器、NAS 上全天挂,浏览器里操作。
 
 ## 下载
 
+文件都在 [最新的 Release](https://github.com/eternity4719/EternalAFK/releases/latest) 页面里,文件名带版本号。
+
 | 平台 | 下载 | 要求 |
 |---|---|---|
-| 💻 **Windows** | [EternalAFK-windows.exe](https://github.com/eternity4719/EternalAFK/releases/latest/download/EternalAFK-windows.exe) | Windows 10 / 11,单个 exe,不用安装、不用装 Java |
-| 🤖 **Android** | [EternalAFK-android.apk](https://github.com/eternity4719/EternalAFK/releases/latest/download/EternalAFK-android.apk) | 安卓 8 以上的 64 位手机 |
+| 💻 **Windows** | [EternalAFK-v版本号-windows.exe](https://github.com/eternity4719/EternalAFK/releases/latest) | Windows 10 / 11,单个 exe,不用安装、不用装 Java |
+| 🤖 **Android** | [EternalAFK-v版本号-android.apk](https://github.com/eternity4719/EternalAFK/releases/latest) | 安卓 8 以上的 64 位手机 |
 | 🐳 **Docker** | `ghcr.io/eternity4719/eternal-afk` | x86-64、arm64 的 Linux,用法见 [Docker 版](#docker-版网页版) |
-| 🐧 **Linux** | [x64](https://github.com/eternity4719/EternalAFK/releases/latest/download/EternalAFK-server-linux-amd64) · [arm64](https://github.com/eternity4719/EternalAFK/releases/latest/download/EternalAFK-server-linux-arm64) | 不用 Docker 的话直接运行网页版程序,环境变量同 Docker 版 |
+| 🐧 **Linux** | [EternalAFK-v版本号-server-linux-amd64 / arm64](https://github.com/eternity4719/EternalAFK/releases/latest) | 不用 Docker 的话直接运行网页版程序,环境变量同 Docker 版 |
 
 国内下载慢的话,到 [永恒世界官网](https://4.mcyyy.com/resources/afk) 下载,文件一样。
 所有安装包都由 GitHub Actions 从对应版本的源码自动构建。

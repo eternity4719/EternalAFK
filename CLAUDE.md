@@ -27,6 +27,8 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
   发新版 = 写 `.github/release-notes/v<版本>.md`(更新公告,照 Vatrix 的格式:开头一句话概括,按主题分节写玩家能感觉到的变化,
   末尾下载表)+ 改 tauri.conf.json 的 version,一起提交推送(用户 2026-12-09 定「出更新公告,和 Vatrix 流程一样」)。
   只有改了 tauri.conf.json 的推送才触发;按标签判断发没发过。Actions 页手动跑只编不发。
+  Release 上的文件名带版本号(`EternalAFK-v<版本>-windows.exe` / `-android.apk` / `-server-linux-amd64|arm64`,发布前一步改名;
+  用户 2026-12-09 定),所以 README 的下载链接指向 `releases/latest` 页面、不用 `latest/download/固定文件名`;更新公告的下载表也照这个写。
   程序「关于」页显示的也是 tauri.conf.json 的版本,Cargo.toml / package.json 的版本不用管。
   安卓签名放仓库 Secrets(`ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD`,用户 2026-12-09 选的全自动方案)。
 - 图标:`python scripts/gen-icon.py && cd app && npx tauri icon ../scripts/icon-manifest.json`,出电脑版各尺寸和安卓自适应图标
