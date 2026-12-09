@@ -171,22 +171,28 @@ pub fn combat_tick(
             }
 
             let bbox = physics.bounding_box;
-            let aim = bbox.get_center();
-            if let Some(center) = anchor {
-                let feet = Vec3::new(aim.x, bbox.min.y, aim.z);
+            let center = bbox.get_center();
+            if let Some(anchor_pos) = anchor {
+                let feet = Vec3::new(center.x, bbox.min.y, center.z);
                 let d = feet.distance_to(**pos);
-                if feet.distance_to(center) <= radius && nearest.is_none_or(|(_, n)| d < n) {
+                if feet.distance_to(anchor_pos) <= radius && nearest.is_none_or(|(_, n)| d < n) {
                     nearest = Some((feet, d));
                 }
             }
-            // 沿视线到碰撞箱的距离(眼睛在箱子里算 0)
-            let Some(reach) = reach_along(&bbox, eye, aim) else { continue };
-            // 够得着还得看得见:隔着墙、地板的不算,不然追怪时号会为了一只打不着的怪一直站着
-            let in_reach = reach <= range && visible(chunks, eye, &bbox.deflate_all(AIM_SHRINK));
-            any_in_reach |= in_reach;
-            if reach > range + 1.5 {
+            // 沿视线到碰撞箱的距离(眼睛在箱子里算 0),先按中心粗算,远的不用细看
+            let Some(center_reach) = reach_along(&bbox, eye, center) else { continue };
+            if center_reach > range + 1.5 {
                 continue;
             }
+            // 瞄哪:中心、头、脚三个点里第一个没被方块挡住的。刷怪塔里怪常常下半身躲在台阶、栅栏后面只露头,
+            // 这时还瞄中心,视线先碰到方块,服务器的反作弊判这一下打不中,号一直挥手怪却不掉血
+            let aim_point = if center_reach <= range + 0.5 { visible_point(chunks, eye, &bbox.deflate_all(AIM_SHRINK)) } else { None };
+            let aim = aim_point.unwrap_or(center);
+            let reach = aim_point.and_then(|p| reach_along(&bbox, eye, p)).unwrap_or(center_reach);
+            // 够得着还得看得见:隔着墙、地板的不算,不然追怪时号会为了一只打不着的怪一直站着
+            let in_reach = aim_point.is_some() && reach <= range;
+            any_in_reach |= in_reach;
+            let reach_for_speed = center_reach;
             // 正在远离的怪(刚挨了一剑被击退、或者走开)服务器那边比我们看到的还远一两 tick 的路,
             // 按远离速度多留余量。实测不留的话 Grim 偶尔报 3.02 格的 Reach。
             // 距离每 tick 都记(不只在能出手时记):剑蓄力要 13 tick,只在出手时记的话上一条早过期了,余量永远是 0
@@ -194,10 +200,11 @@ pub fn combat_tick(
                 .prev_reach
                 .get(&mob)
                 .filter(|(t, _)| tick.0.saturating_sub(*t) <= 5)
-                .map(|(t, r)| (reach - r) / tick.0.saturating_sub(*t).max(1) as f64)
+                .map(|(t, r)| (reach_for_speed - r) / tick.0.saturating_sub(*t).max(1) as f64)
                 .unwrap_or(0.0)
                 .max(0.0);
-            state.prev_reach.insert(mob, (tick.0, reach));
+            // 远离速度按中心的距离算(瞄的点会在头和身子之间换,拿它算速度会忽大忽小)
+            state.prev_reach.insert(mob, (tick.0, reach_for_speed));
             if !can_swing {
                 continue;
             }
@@ -391,15 +398,15 @@ fn reach_along(bbox: &Aabb, eye: Vec3, aim: Vec3) -> Option<f64> {
     bbox.clip(eye, far).map(|hit| hit.distance_to(eye))
 }
 
-/// 原版准星取目标:视线被方块轮廓挡住就打不到。碰撞箱中心和上下几个点,任意一条通就算看得见
-fn visible(chunks: &azalea::world::ChunkStorage, eye: Vec3, bbox: &Aabb) -> bool {
+/// 原版准星取目标:视线被方块轮廓挡住就打不到。碰撞箱中心、头、脚三个点,返回第一个视线通的(就瞄它);都被挡住返回 None
+fn visible_point(chunks: &azalea::world::ChunkStorage, eye: Vec3, bbox: &Aabb) -> Option<Vec3> {
     let c = bbox.get_center();
     let points = [
         c,
         Vec3::new(c.x, bbox.max.y - 0.05, c.z),
         Vec3::new(c.x, bbox.min.y + 0.05, c.z),
     ];
-    points.into_iter().any(|p| {
+    points.into_iter().find(|&p| {
         let hit = clip(
             chunks,
             ClipContext { from: eye, to: p, block_shape_type: BlockShapeType::Outline, fluid_pick_type: FluidPickType::None },
