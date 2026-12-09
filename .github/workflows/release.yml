@@ -1,6 +1,7 @@
-# 发版:推 v 开头的标签(git tag v0.1.1 && git push origin v0.1.1),同时编 Windows exe 和安卓 apk,
-# 都编好了建一个草稿 Release 挂上去,在网页上看一眼、写说明再点发布。
-# 也能在 Actions 页面手动跑(只编不发,产物在那次运行的 Artifacts 里)。
+# 发版:改了 app/src-tauri/tauri.conf.json 的版本号推上来就自动发,不用打标签。
+# 每次推 master 先看这个版本号在 GitHub 上有没有 Release:有就什么都不编;没有就编 Windows exe 和安卓 apk,
+# 建标签 v<版本号>、发布 Release(说明按提交记录自动生成)。
+# 在 Actions 页面手动跑:只编不发,产物在那次运行的 Artifacts 里(试编用)。
 #
 # 安卓签名用官网手机客户端那把,存在仓库 Secrets:
 #   ANDROID_KEYSTORE_BASE64   mcyyy-key.jks 的 base64
@@ -9,19 +10,49 @@ name: 发版
 
 on:
   push:
-    tags: ["v*"]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# 同一个标签/分支重复触发时,只留最新那次
+# 连着推了几次,只编最新那次
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      build: ${{ steps.check.outputs.build }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version app/src-tauri/tauri.conf.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "手动试编 $version,不发布"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "v$version 已经发过,不编"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "新版本 v$version,编好就发"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   windows:
+    needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +77,8 @@ jobs:
           path: EternalAFK-windows.exe
 
   android:
+    needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: ubuntu-latest
     env:
       NDK_VERSION: 30.0.14904198
@@ -88,8 +121,8 @@ jobs:
           path: EternalAFK-android.apk
 
   release:
-    needs: [windows, android]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [version, windows, android]
+    if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -97,7 +130,10 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          draft: true
+          tag_name: v${{ needs.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: 永恒挂机 v${{ needs.version.outputs.version }}
+          generate_release_notes: true
           files: |
             EternalAFK-windows.exe
             EternalAFK-android.apk

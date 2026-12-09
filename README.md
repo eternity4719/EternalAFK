@@ -74,7 +74,8 @@ npx tauri build --no-bundle   # 产物:target/release/永恒挂机.exe
 
 只编机器人内核和命令行测试程序:`cargo build -p eternal-bot`。
 
-推 `v` 开头的标签,GitHub Actions 会自动编好 exe 和 apk 挂到草稿 Release(见 `.github/workflows/release.yml`)。
+发版:改 `app/src-tauri/tauri.conf.json` 里的版本号推到 master,GitHub Actions 自动编好 exe 和 apk、发布 Release
+(见 `.github/workflows/release.yml`;版本号没变的推送不会编)。
 
 ## 目录
 

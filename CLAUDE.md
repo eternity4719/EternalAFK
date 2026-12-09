@@ -21,7 +21,9 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
   **签名用官网手机客户端那把**(用户 2026-12-09 定):`gen/android/keystore.properties` 直接指向
   `D:\projects\FoldCraftLauncher\mcyyy-key.jks`(别名 mcyyy,密码在 FCL 的 README-mcyyy.md),那边私有库里有备份;
   keystore.properties 不进本仓库(公开库,里面有密码),换电脑编要照这个重写一份。安卓专有的保活(前台服务 + 唤醒锁 + 电池白名单)在 `gen/android/.../AfkService.kt`、`MainActivity.kt`。
-- **自动发版**:`.github/workflows/release.yml`,推 `v*` 标签就在 GitHub 上编 Windows exe + 安卓 apk,挂到草稿 Release。
+- **自动发版**:`.github/workflows/release.yml`。**不用打标签**(用户 2026-12-09 定):推 master 时 `tauri.conf.json` 的版本号
+  在 GitHub 上还没有 Release,就编 Windows exe + 安卓 apk、建标签 v<版本>、直接发布(说明按提交自动生成);已发过的版本不编。
+  发新版 = 改 tauri.conf.json 的 version 提交推送。Actions 页手动跑只编不发。
   安卓签名放仓库 Secrets(`ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD`,用户 2026-12-09 选的全自动方案)。
 - 图标:`python scripts/gen-icon.py && cd app && npx tauri icon ../scripts/icon-manifest.json`,出电脑版各尺寸和安卓自适应图标
   (底、前景分开,前景按 432px 整数倍出,别让 tauri 缩糊);它顺带出的 `icons/icon.icns` 改动和 `icons/ios/` 丢掉。
