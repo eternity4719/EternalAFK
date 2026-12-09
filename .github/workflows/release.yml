@@ -207,6 +207,9 @@ jobs:
           case "$VERSION" in *-*) ;; *) tags="$tags,$image:latest" ;; esac
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
+        env:
+          # 不另外上传构建记录(.dockerbuild):用不着,还会混进发版要下载的产物里
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -220,8 +223,10 @@ jobs:
     steps:
       # 只为了拿发布说明
       - uses: actions/checkout@v4
+      # 只下载要挂到 Release 上的;别的产物(比如镜像构建记录 .dockerbuild)下载会失败
       - uses: actions/download-artifact@v4
         with:
+          pattern: "{windows,android,server-*}"
           path: assets
           merge-multiple: true
       - name: 建标签、发布
