@@ -88,11 +88,26 @@ pub fn food_rank(stack: &ItemStack, blacklist: &[String], extra: &[String]) -> O
     (!blacklist.iter().any(|b| strip_ns(b) == id)).then_some(food.nutrition)
 }
 
-/// 物品显示的名字(去掉颜色):自定义名字优先,其次插件常用的物品名组件;都没有是空串
+/// 物品显示的名字(去掉颜色):自定义名字优先,其次插件常用的物品名组件;都没有是空串。
+/// 转纯文字时样式本来就不带(渐变色每个字一段也会按顺序拼回来);有的插件把旧式颜色码 §x 直接写在文字里,也去掉
 pub fn plain_name(stack: &ItemStack) -> String {
     let Some(data) = stack.as_present() else { return String::new() };
     let name = data.component_patch.get::<CustomName>().map(|n| &n.name).or_else(|| data.component_patch.get::<ItemName>().map(|n| &n.name));
-    name.map(|n| n.to_string()).unwrap_or_default()
+    name.map(|n| strip_color_codes(&n.to_string())).unwrap_or_default()
+}
+
+/// 去掉旧式颜色码(§ 加后面一个字符)
+pub fn strip_color_codes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '§' {
+            chars.next();
+            continue;
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// 武器排名:剑优先(能横扫),再到斧、三叉戟、锤;同类按材质。0 = 不是武器
@@ -158,4 +173,13 @@ pub fn is_rod(stack: &ItemStack) -> bool {
 /// 剩余耐久比例(没耐久的当满)
 pub fn durability_percent(stack: &ItemStack) -> u32 {
     durability(stack).map(|(left, max)| (left.max(0) as u32) * 100 / max as u32).unwrap_or(100)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn strips_color_codes() {
+        assert_eq!(super::strip_color_codes("§b辟§3谷§9丹"), "辟谷丹");
+        assert_eq!(super::strip_color_codes("辟谷丹"), "辟谷丹");
+    }
 }
