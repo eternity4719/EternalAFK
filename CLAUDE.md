@@ -41,11 +41,19 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
 - `bot/src/features/`:各功能是 Bevy 系统。出手、用物品的系统排在 `send_position` 之前(和原版 handleKeybinds 在 tick 开头一样)。
 - `bot/src/login.rs`:客户端设置伪装、AuthMe 对话框回填(`authme:prejoin-login/submit` + `{password}`)、行为准则、聊天 /login 兜底。
 - `bot/src/netsqueeze.rs` + `vendor/azalea-protocol/src/netsqueeze.rs`:NetSqueeze 握手和解压(协议见 D:\projects\NetSqueeze)。
-- `app/src-tauri`:电脑版和安卓版共用 `lib.rs` 的 `run()`;命令转发、配置存取(`store.rs`,电脑版密码 DPAPI)。
+- `host/`(eternal-host):**命令层,三端共用**。界面上每个操作是 `Host` 的一个方法,配置读写和校验在 `store.rs`;
+  账号密码加密是 `Secrets` 接口,各端自己给实现(电脑版 DPAPI `dpapi:`、Docker 版 AES `aes:`、安卓不加密)。
+  加新的界面操作:在 Host 加方法,再到 Tauri 的 `commands.rs` 和网页版的 `api.rs` 各加一行转发。
+- `server/`(eternal-afk-server):网页版 / Docker 版。axum,`POST /api/<命令名>` 和 Tauri 命令同名同参数;
+  `AFK_PASSWORD` 必填(登录 + 派生加密密钥),会话令牌只在内存里;界面(app/dist)用 rust-embed 编进程序,**编之前先 npm run build**。
+  镜像不在 Docker 里编 Rust:Actions 上 x64、arm64 各在本架构 runner 编好程序,`Dockerfile` 只是装进 ubuntu:24.04(glibc 要和 runner 一致)。
+  本机没有 Docker,改了服务端就在 Windows 上直接跑 `target/debug/eternal-afk-server.exe`(设 AFK_PASSWORD、AFK_PORT、AFK_DATA)用浏览器测。
+- `app/src-tauri`:电脑版和安卓版共用 `lib.rs` 的 `run()`;命令转发到 Host,数据目录和 DPAPI 在 `store.rs`。
   只有电脑版的(托盘、开机自启、单实例、关窗缩托盘)在 `desktop.rs`,缺 WebView2 提示在 `webview2.rs`。
   只有安卓版的在 `android.rs`:**界面被划掉时 Tauri 会请求退出,必须 `prevent_exit`**(不拦进程就没了,前台服务也保不住);
   再打开时收 `ActivityRequested` 补主窗口;退出(设置页按钮、通知栏「退出」经 JNI `nativeQuit`)先 `Engine::shutdown` 落盘再结束。
-  界面里按 `IS_ANDROID`(ipc.ts)区分平台,全局样式按 `:root[data-platform="android"]`。
+  界面里按 `IS_DESKTOP` / `IS_ANDROID` / `IS_WEB`(ipc.ts)区分平台,全局样式按 `:root[data-platform="android"]`;
+  **说明文字能用通用说法就别按平台分支**(用户 2026-12-09 骂过:密码说明写「加密存在这台设备上」就行,别三端各写一句)。
 
 ## vendor 里改了 Azalea 什么(改动处都标了「永恒挂机改动」)
 
