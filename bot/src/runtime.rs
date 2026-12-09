@@ -71,6 +71,18 @@ pub struct CombatState {
 }
 
 impl CombatState {
+    /// 重新进服(上线、重连、换子服)时清掉上一次的:打过哪些怪、追怪的中心点、回点指令发没发过……
+    /// 只留每分钟击杀(界面显示)和攻击速度(服务器还会再发,先用着)
+    pub fn reset_session(&mut self) {
+        *self = Self {
+            recent_kills: std::mem::take(&mut self.recent_kills),
+            attack_speed: self.attack_speed,
+            // 回点指令从进服这一刻开始计时
+            last_hit_at: Some(Instant::now()),
+            ..Default::default()
+        };
+    }
+
     /// 蓄满要几 tick:原版 20 / 攻击速度。1.8 攻击手感的服务器把攻击速度发成很大的数,蓄满只要 1 tick
     pub fn charge_ticks(&self) -> f64 {
         20.0 / self.attack_speed.unwrap_or(4.0).max(0.01)

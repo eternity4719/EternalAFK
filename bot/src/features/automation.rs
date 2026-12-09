@@ -82,11 +82,8 @@ pub fn on_join(
     for (settings, mut auto, mut combat, mut session, mut watch) in &mut bots {
         auto.joined_at = Some(Instant::now());
         auto.join_done = false;
-        combat.last_hit_at = Some(Instant::now());
-        // 追怪的中心点按这次上线站的位置重新定
-        combat.anchor = None;
-        combat.chasing = false;
-        combat.chase_goal = None;
+        // 回点指令重新计时并且能再发(以前发过一次就不再发,重连回出生点后一直挂在那)、追怪按这次上线的位置重定中心
+        combat.reset_session();
         *session = Session::default();
         // 背包统计重新取基准:进服时服务器把整个背包发过来,那不是"捡到的"
         watch.ready = false;
