@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { styled } from "@linaria/react";
 
@@ -230,6 +230,33 @@ export const Input = styled.input`
     color: var(--text-3);
   }
 `;
+
+/**
+ * 数字输入:打字时只存草稿(清空、打到一半、先打负号都行),离开输入框或按回车时再按上下限修正、保存。
+ * 每按一个键就修正的话,清空会立刻变成下限,想打 30 打出来是 50,手机上尤其难用
+ */
+export function NumberInput({ value, min, max, step = 1, onChange, width = 84 }: { value: number; min: number; max: number; step?: number; onChange: (v: number) => void; width?: number }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const v = Number(draft);
+    if (draft.trim() !== "" && !Number.isNaN(v)) onChange(Math.max(min, Math.min(max, v)));
+    setDraft(null);
+  };
+  return (
+    <Input
+      type="number"
+      style={{ width }}
+      value={draft ?? value}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+    />
+  );
+}
 
 export const Textarea = styled.textarea`
   width: 100%;

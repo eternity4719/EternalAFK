@@ -1,6 +1,6 @@
 import { styled } from "@linaria/react";
 import { api, IS_ANDROID, type AppConfig, type AppInfo } from "../ipc";
-import { Button, Card, CardTitle, Field, Input, Switch } from "../components/ui";
+import { Button, Card, CardTitle, Field, Input, NumberInput, Switch } from "../components/ui";
 
 const Grid = styled.div`
   display: grid;
@@ -15,21 +15,6 @@ const Grid = styled.div`
 `;
 
 const DEFAULT_SERVER = "1.mcyyy.com";
-
-function Num({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
-  return (
-    <Input
-      type="number"
-      value={value}
-      min={min}
-      max={max}
-      onChange={(e) => {
-        const v = Number(e.target.value);
-        if (!Number.isNaN(v)) onChange(Math.max(min, Math.min(max, v)));
-      }}
-    />
-  );
-}
 
 export function SettingsPage({ config, info, onChange }: { config: AppConfig; info: AppInfo | undefined; onChange: (c: AppConfig) => void }) {
   const set = <K extends keyof AppConfig>(k: K, v: AppConfig[K]) => onChange({ ...config, [k]: v });
@@ -52,12 +37,12 @@ export function SettingsPage({ config, info, onChange }: { config: AppConfig; in
           </Field>
         )}
         <Field label="掉线后多久重连(秒)" hint="在这个区间里随机取,服务器重启时别一窝蜂冲上去">
-          <Num value={config.reconnect_min_secs} min={3} max={600} onChange={(v) => set("reconnect_min_secs", v)} />
+          <NumberInput value={config.reconnect_min_secs} min={3} max={600} onChange={(v) => set("reconnect_min_secs", v)} />
           <span style={{ color: "var(--text-3)" }}>到</span>
-          <Num value={config.reconnect_max_secs} min={3} max={900} onChange={(v) => set("reconnect_max_secs", v)} />
+          <NumberInput value={config.reconnect_max_secs} min={3} max={900} onChange={(v) => set("reconnect_max_secs", v)} />
         </Field>
         <Field label="全部上线时,每个号间隔(秒)">
-          <Num value={config.stagger_secs} min={0} max={120} onChange={(v) => set("stagger_secs", v)} />
+          <NumberInput value={config.stagger_secs} min={0} max={120} onChange={(v) => set("stagger_secs", v)} />
         </Field>
       </Card>
       <Card>

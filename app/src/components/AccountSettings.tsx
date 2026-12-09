@@ -3,7 +3,7 @@ import { styled } from "@linaria/react";
 import type { AccountConfig, FullAction, KeywordRule, Mode, TargetSort, TimedRule } from "../ipc";
 import { MicrosoftLogin } from "./MicrosoftLogin";
 import { MobPickerField } from "./MobPicker";
-import { Button, Card, CardTitle, Field, Input, Segmented, Select, Switch, Textarea } from "./ui";
+import { Button, Card, CardTitle, Field, Input, NumberInput, Segmented, Select, Switch, Textarea } from "./ui";
 
 const Grid = styled.div`
   display: grid;
@@ -48,23 +48,6 @@ function ListInput({ value, onChange, placeholder, rows = 3 }: { value: string[]
       onBlur={() => {
         if (draft !== null) onChange(fromLines(draft));
         setDraft(null);
-      }}
-    />
-  );
-}
-
-function NumberInput({ value, min, max, step = 1, onChange, width = 84 }: { value: number; min: number; max: number; step?: number; onChange: (v: number) => void; width?: number }) {
-  return (
-    <Input
-      type="number"
-      style={{ width }}
-      value={value}
-      min={min}
-      max={max}
-      step={step}
-      onChange={(e) => {
-        const v = Number(e.target.value);
-        if (!Number.isNaN(v)) onChange(Math.max(min, Math.min(max, v)));
       }}
     />
   );
