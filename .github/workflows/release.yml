@@ -15,6 +15,11 @@ on:
 permissions:
   contents: write
 
+# 同一个标签/分支重复触发时,只留最新那次
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows:
     runs-on: windows-latest
