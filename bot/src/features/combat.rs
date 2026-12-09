@@ -62,6 +62,9 @@ const HURT_COOLDOWN: u64 = 11;
 /// 弓、弩射过的怪这么多 tick 内不再射(箭在路上飞、受伤无敌),射别的
 const ARROW_COOLDOWN: u64 = 20;
 
+/// 弩射完这么多 tick 内不再射:等服务器把「弩空了」同步过来(手机网络慢的话要好几 tick)
+const CROSSBOW_SHOT_GAP: u64 = 10;
+
 /// 打过的怪旁边的怪,这么多 tick 内可能被横扫击退了,打它们要多留余量
 const SWEEP_TICKS: u64 = 6;
 const SWEEP_MARGIN: f64 = 0.5;
@@ -393,6 +396,10 @@ fn shoot(
         return None;
     };
     if weapon == WeaponKind::Crossbow {
+        // 刚射完,服务器那边弩已经空了,只是还没同步过来
+        if now.saturating_sub(state.last_shot) < CROSSBOW_SHOT_GAP {
+            return None;
+        }
         if !aimed(state, target) {
             *look = aim;
             state.aimed_at = Some((target, now));
@@ -402,6 +409,7 @@ fn shoot(
         use_held_item(commands, bot, prediction, look, false);
         state.aimed_at = None;
         state.last_attack = now;
+        state.last_shot = now;
         return Some((target, id));
     }
     // 弓

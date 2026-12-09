@@ -76,6 +76,8 @@ pub struct CombatState {
     pub draw_since: Option<u64>,
     /// 弓、弩:哪一 tick 把视角对准了哪只怪。松手射箭时服务器按上一次收到的视角算方向,要先对准一 tick 再松
     pub aimed_at: Option<(azalea::ecs::entity::Entity, u64)>,
+    /// 弩:上一次射出去的 tick。射完要等服务器发来「弩空了」,网络慢的话这几 tick 里弩看着还装着,别再按一次右键
+    pub last_shot: u64,
 }
 
 impl CombatState {
