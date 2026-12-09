@@ -213,24 +213,19 @@ async fn handle_bot(bot: Client, event: Event, settings: BotSettings) -> anyhow:
             });
         }
         Event::Disconnect(reason) => {
+            // 没有重连组件 = 自己下的线(点了下线、血少保命、退出):stop_one 已经写好了原因,别记成掉线、别改写
+            let Some(delay) = bot.get_component::<AutoReconnectDelay>().map(|d| d.delay) else {
+                return Ok(());
+            };
             let reason = reason.map(|r| r.to_string()).unwrap_or_else(|| "连接断开".into());
-            let reconnect = bot.get_component::<AutoReconnectDelay>().map(|d| d.delay);
             shared.log(name, "warn", format!("掉线:{reason}"));
-            shared.view_mut(name, |v| match reconnect {
-                Some(d) => {
-                    v.status = Status::Reconnecting;
-                    v.status_text = format!("{} 秒后重连 · {reason}", d.as_secs());
-                }
-                None => {
-                    v.status = Status::Offline;
-                    v.status_text = reason;
-                }
+            shared.view_mut(name, |v| {
+                v.status = Status::Reconnecting;
+                v.status_text = format!("{} 秒后重连 · {reason}", delay.as_secs());
             });
-            if reconnect.is_some() {
-                // 下一次换个随机延迟
-                let delay = random_delay(&shared_cfg_range(&bot));
-                bot.ecs.write().entity_mut(bot.entity).insert(AutoReconnectDelay::new(delay));
-            }
+            // 下一次换个随机延迟
+            let delay = random_delay(&shared_cfg_range(&bot));
+            bot.ecs.write().entity_mut(bot.entity).insert(AutoReconnectDelay::new(delay));
         }
         Event::ConnectionFailed(e) => {
             shared.log(name, "warn", format!("连不上服务器:{e}"));
