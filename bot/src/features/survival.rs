@@ -43,6 +43,10 @@ pub fn auto_eat(
         return;
     }
     for (bot, settings, inv, hunger, health, mut eat, mut alerts, mut prediction, look) in &mut bots {
+        // 开着界面(箱子、插件菜单)时什么都不做:真人开着界面切不了快捷栏、也吃不了东西,关了再接着
+        if inv.id != 0 {
+            continue;
+        }
         // 吃完了:换回原来的格子
         if eat.since.is_some() && !eat.busy() {
             eat.since = None;
@@ -95,9 +99,6 @@ pub fn auto_eat(
                     alerts.push("饿了,但背包里没有能吃的");
                     continue;
                 };
-                if inv.id != 0 {
-                    continue;
-                }
                 commands.trigger(ContainerClickEvent {
                     entity: bot,
                     window_id: 0,
