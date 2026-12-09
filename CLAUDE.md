@@ -16,6 +16,8 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
   `app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`(约 37 MB,只编 arm64)。
   先设环境变量 `ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk`、`NDK_HOME=<SDK>\ndk\30.0.14904198`、
   `JAVA_HOME=C:\Users\Administrator\.jdks\ms-21.0.11`,Gradle 要走代理(`GRADLE_OPTS` 带 127.0.0.1:7890)。全量约 8 分钟。
+  给用户的包拷成 `D:\永恒挂机_安卓_v<版本>_<月日-时分>.apk`,旧的删掉:文件名不带编译时间时用户分不清新旧
+  (2026-12-09 同名覆盖了三次,用户看到的一直是旧图标)。
   **签名用官网手机客户端那把**(用户 2026-12-09 定):`gen/android/keystore.properties` 直接指向
   `D:\projects\FoldCraftLauncher\mcyyy-key.jks`(别名 mcyyy,密码在 FCL 的 README-mcyyy.md),那边私有库里有备份;
   keystore.properties 不进本仓库(公开库,里面有密码),换电脑编要照这个重写一份。安卓专有的保活(前台服务 + 唤醒锁 + 电池白名单)在 `gen/android/.../AfkService.kt`、`MainActivity.kt`。
