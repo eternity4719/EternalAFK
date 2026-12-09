@@ -15,10 +15,12 @@ use azalea::{
     Client, Event,
     account::Account,
     auto_reconnect::{AutoReconnectDelay, InternalReconnectAfter},
+    ecs::{entity::Entity, world::World},
     entity::inventory::Inventory,
     inventory::{CloseContainerEvent, ContainerClickEvent, SetSelectedHotbarSlotEvent},
     prelude::*,
     swarm::{Swarm, SwarmBuilder, SwarmEvent},
+    world::WorldName,
 };
 use azalea_inventory::operations::{ClickOperation, PickupClick, QuickMoveClick, ThrowClick};
 use parking_lot::{Mutex, RwLock};
@@ -278,7 +280,12 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
                     }
                     Cmd::Drop(name, slot) => {
                         if let Some(c) = clients.get(&name.to_lowercase()) {
-                            c.ecs.write().trigger(ContainerClickEvent {
+                            let mut ecs = c.ecs.write();
+                            // 开着别的界面时丢不了自己背包里的(界面编号对不上,azalea 也不发)
+                            if in_game(&ecs, c.entity).is_none_or(|inv| inv.id != 0) {
+                                continue;
+                            }
+                            ecs.trigger(ContainerClickEvent {
                                 entity: c.entity,
                                 window_id: 0,
                                 operation: ClickOperation::Throw(ThrowClick::All { slot: slot as u16 }),
@@ -289,7 +296,7 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
                         if let Some(c) = clients.get(&name.to_lowercase()) {
                             let mut ecs = c.ecs.write();
                             // 界面已经关了或者换了一个,这次点击作废(免得点到新界面的同一格)
-                            if ecs.get::<Inventory>(c.entity).is_none_or(|inv| inv.id != window || inv.container_menu.is_none()) {
+                            if in_game(&ecs, c.entity).is_none_or(|inv| inv.id != window || inv.container_menu.is_none()) {
                                 continue;
                             }
                             let operation = match button {
@@ -303,7 +310,7 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
                     Cmd::MenuClose(name) => {
                         if let Some(c) = clients.get(&name.to_lowercase()) {
                             let mut ecs = c.ecs.write();
-                            let Some(id) = ecs.get::<Inventory>(c.entity).filter(|inv| inv.container_menu.is_some()).map(|inv| inv.id) else {
+                            let Some(id) = in_game(&ecs, c.entity).filter(|inv| inv.container_menu.is_some()).map(|inv| inv.id) else {
                                 continue;
                             };
                             ecs.trigger(CloseContainerEvent { entity: c.entity, id });
@@ -311,7 +318,10 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
                     }
                     Cmd::Select(name, slot) => {
                         if let Some(c) = clients.get(&name.to_lowercase()) {
-                            c.ecs.write().trigger(SetSelectedHotbarSlotEvent { entity: c.entity, slot: slot.min(8) });
+                            let mut ecs = c.ecs.write();
+                            if in_game(&ecs, c.entity).is_some() {
+                                ecs.trigger(SetSelectedHotbarSlotEvent { entity: c.entity, slot: slot.min(8) });
+                            }
                         }
                     }
                     Cmd::Shutdown(done) => {
@@ -345,6 +355,13 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
             }
         }
     }
+}
+
+/// 号的背包,前提是号还在游戏里。掉线、换子服(服务器让它重走配置阶段)时背包和世界组件会被摘掉,
+/// 而 azalea 处理点背包、切格子、关界面的回调直接 unwrap 这两个组件,不在游戏里还发就会把控制循环崩掉
+fn in_game(ecs: &World, entity: Entity) -> Option<&Inventory> {
+    ecs.get::<WorldName>(entity)?;
+    ecs.get::<Inventory>(entity)
 }
 
 /// 启用的号依次上线,每个之间隔几秒(一起冲上去容易被服务器当成攻击)
