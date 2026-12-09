@@ -350,7 +350,7 @@ function AddDialog({ existing, onClose, onAdd }: { existing: string[]; onClose: 
           )}
         </Field>
       )}
-      <Field label="登录密码" hint={auth === "offline" ? "服务器 /login 用的密码,加密存在这台电脑上" : "服务器还要 /login 的才填,一般空着"}>
+      <Field label="登录密码" hint={auth === "offline" ? "服务器 /login 用的密码,加密存在这台设备上" : "服务器还要 /login 的才填,一般空着"}>
         <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: 180 }} onKeyDown={(e) => e.key === "Enter" && submit()} />
       </Field>
       <Field label="挂机方式">

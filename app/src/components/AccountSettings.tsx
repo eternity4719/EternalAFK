@@ -90,7 +90,7 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
             />
           </Field>
         )}
-        <Field label="登录密码" hint={account.auth === "microsoft" ? "服务器还要 /login 的才填,一般空着" : "服务器的 /login 密码。只存在这台电脑上,加密保存"}>
+        <Field label="登录密码" hint={account.auth === "microsoft" ? "服务器还要 /login 的才填,一般空着" : "服务器的 /login 密码,加密存在这台设备上"}>
           <Input type={showPw ? "text" : "password"} value={account.password} style={{ width: 160 }} onChange={(e) => set("password", e.target.value)} />
           <Button size="small" variant="ghost" onClick={() => setShowPw(!showPw)}>
             {showPw ? "隐藏" : "显示"}
