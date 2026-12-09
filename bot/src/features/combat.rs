@@ -157,8 +157,12 @@ pub fn combat_tick(
         if ranged {
             let name = if combat.weapon == WeaponKind::Bow { "弓" } else { "弩" };
             if items::weapon_score_for(held_stack, combat.weapon) == 0 {
+                // 开着自动换武器、背包里有的话,过一会儿就换上了,不用提示
+                let owned = inv.inventory_menu.slots()[MAIN_START..HOTBAR_START + 9].iter().any(|s| items::weapon_score_for(s, combat.weapon) > 0);
                 if !combat.auto_weapon {
                     alerts.push(format!("手上不是{name},拿上{name}或者打开自动换武器"));
+                } else if !owned {
+                    alerts.push(format!("背包里没有{name}"));
                 }
                 continue;
             }
