@@ -181,6 +181,19 @@ const FieldRow = styled.label`
     grid-row: auto;
     grid-column: 1;
   }
+
+  /* 手机上左右排不下:控件挪到说明下面,只有开关这种小控件还留在右边 */
+  @media (max-width: 640px) {
+    &:not(:has(.control > :only-child input[type="checkbox"])) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    &:not(:has(.control > :only-child input[type="checkbox"])) .control {
+      grid-row: auto;
+      grid-column: 1;
+      flex-wrap: wrap;
+    }
+  }
 `;
 
 export function Field({ label, hint, children, wide }: { label: ReactNode; hint?: ReactNode; children: ReactNode; wide?: boolean }) {

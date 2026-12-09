@@ -17,12 +17,20 @@ const Toolbar = styled.div`
   gap: 8px;
   flex-wrap: wrap;
 
+  /* 不许被右边的按钮挤窄(手机上挤成一字一行竖着排),放不下就让按钮换到下一行 */
   .summary {
-    flex: 1;
+    flex: 1 0 auto;
+    white-space: nowrap;
     display: flex;
     gap: 18px;
     font-size: 13px;
     color: var(--text-2);
+  }
+
+  @media (max-width: 640px) {
+    .summary {
+      flex-basis: 100%;
+    }
   }
 
   .summary b {
