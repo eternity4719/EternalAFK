@@ -4,7 +4,7 @@
 //! 手动停止时把这个组件摘掉再断开,就不会再连回去。
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::Arc,
     thread,
@@ -265,134 +265,285 @@ fn random_delay(range: &(u32, u32)) -> Duration {
     Duration::from_secs(rand::rng().random_range(lo..=hi) as u64)
 }
 
+/// 控制循环:收界面的指令、轮询要不要下线保命、排队上线、定时存统计
 async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceiver<Cmd>) {
-    let mut clients: HashMap<String, Client> = HashMap::new();
-    // 每个号的配置,改设置时原地替换,运行中的号当场生效
-    let mut account_cfgs: HashMap<String, Arc<RwLock<AccountConfig>>> = HashMap::new();
-    let mut wanted: HashSet<String> = HashSet::new();
+    let (auth_tx, mut auth_rx) = unbounded_channel();
+    let mut ctl = Control {
+        swarm,
+        state,
+        clients: HashMap::new(),
+        account_cfgs: HashMap::new(),
+        queue: VecDeque::new(),
+        next_start: Instant::now(),
+        authing: HashSet::new(),
+        auth_tx,
+    };
+    sync_config(&ctl.swarm, &ctl.state, &mut ctl.account_cfgs);
+    if ctl.state.config.read().auto_start {
+        ctl.queue_all();
+    }
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     let mut last_save = Instant::now();
-    sync_config(&swarm, &state, &mut account_cfgs);
-
-    if state.config.read().auto_start {
-        start_all_enabled(&swarm, &state, &account_cfgs, &mut clients, &mut wanted).await;
-    }
-
     loop {
         tokio::select! {
             cmd = rx.recv() => {
                 let Some(cmd) = cmd else { break };
-                match cmd {
-                    Cmd::SetConfig(cfg) => {
-                        let server_changed = cfg.server != state.config.read().server;
-                        *state.config.write() = cfg;
-                        sync_config(&swarm, &state, &mut account_cfgs);
-                        if server_changed {
-                            let server = state.config.read().server.clone();
-                            match azalea::protocol::address::ResolvableAddr::resolve(server.as_str()).await {
-                                Ok(addr) => *swarm.address.write() = addr,
-                                Err(e) => warn!("新服务器地址解析失败: {e}"),
-                            }
-                        }
-                    }
-                    Cmd::Start(name) => {
-                        start_one(&swarm, &state, &account_cfgs, &mut clients, &name).await;
-                        wanted.insert(name.to_lowercase());
-                    }
-                    Cmd::Stop(name) => {
-                        stop_one(&state, &mut clients, &name, "已停止");
-                        wanted.remove(&name.to_lowercase());
-                    }
-                    Cmd::StartAll => start_all_enabled(&swarm, &state, &account_cfgs, &mut clients, &mut wanted).await,
-                    Cmd::StopAll => {
-                        let names: Vec<String> = clients.keys().cloned().collect();
-                        for name in names {
-                            stop_one(&state, &mut clients, &name, "已停止");
-                        }
-                        wanted.clear();
-                    }
-                    Cmd::Chat(name, text) => {
-                        if let Some(c) = clients.get(&name.to_lowercase()) {
-                            c.chat(text.clone());
-                            state.shared.log(&name, "info", format!("你发送了:{text}"));
-                        }
-                    }
-                    Cmd::Drop(name, slot) => {
-                        if let Some(c) = clients.get(&name.to_lowercase()) {
-                            let mut ecs = c.ecs.write();
-                            // 开着别的界面时丢不了自己背包里的(界面编号对不上,azalea 也不发)
-                            if in_game(&ecs, c.entity).is_none_or(|inv| inv.id != 0) {
-                                continue;
-                            }
-                            ecs.trigger(ContainerClickEvent {
-                                entity: c.entity,
-                                window_id: 0,
-                                operation: ClickOperation::Throw(ThrowClick::All { slot: slot as u16 }),
-                            });
-                        }
-                    }
-                    Cmd::MenuClick(name, window, slot, button) => {
-                        if let Some(c) = clients.get(&name.to_lowercase()) {
-                            let mut ecs = c.ecs.write();
-                            // 界面已经关了或者换了一个,这次点击作废(免得点到新界面的同一格)
-                            if in_game(&ecs, c.entity).is_none_or(|inv| inv.id != window || inv.container_menu.is_none()) {
-                                continue;
-                            }
-                            let operation = match button {
-                                MenuButton::Left => ClickOperation::Pickup(PickupClick::Left { slot: Some(slot) }),
-                                MenuButton::Right => ClickOperation::Pickup(PickupClick::Right { slot: Some(slot) }),
-                                MenuButton::Shift => ClickOperation::QuickMove(QuickMoveClick::Left { slot }),
-                            };
-                            ecs.trigger(ContainerClickEvent { entity: c.entity, window_id: window, operation });
-                        }
-                    }
-                    Cmd::MenuClose(name) => {
-                        if let Some(c) = clients.get(&name.to_lowercase()) {
-                            let mut ecs = c.ecs.write();
-                            let Some(id) = in_game(&ecs, c.entity).filter(|inv| inv.container_menu.is_some()).map(|inv| inv.id) else {
-                                continue;
-                            };
-                            ecs.trigger(CloseContainerEvent { entity: c.entity, id });
-                        }
-                    }
-                    Cmd::Select(name, slot) => {
-                        if let Some(c) = clients.get(&name.to_lowercase()) {
-                            let mut ecs = c.ecs.write();
-                            if in_game(&ecs, c.entity).is_some() {
-                                ecs.trigger(SetSelectedHotbarSlotEvent { entity: c.entity, slot: slot.min(8) });
-                            }
-                        }
-                    }
-                    Cmd::Shutdown(done) => {
-                        let names: Vec<String> = clients.keys().cloned().collect();
-                        for name in names {
-                            stop_one(&state, &mut clients, &name, "已退出");
-                        }
-                        save_stats(&state.data_dir, &state.shared.stats.lock());
-                        // 等断开的包发出去
-                        tokio::time::sleep(Duration::from_millis(300)).await;
-                        if let Some(done) = done {
-                            let _ = done.send(());
-                        }
-                        swarm.exit();
-                        return;
-                    }
+                if !ctl.handle(cmd).await {
+                    return;
                 }
             }
+            Some((key, account)) = auth_rx.recv() => ctl.authed(key, account).await,
             _ = tick.tick() => {
-                // ECS 里要求下线的(血太少保命)
-                let requests: Vec<(String, String)> = std::mem::take(&mut *state.shared.stop_requests.lock());
-                for (name, reason) in requests {
-                    state.shared.log(&name, "warn", reason.clone());
-                    stop_one(&state, &mut clients, &name, &reason);
-                    wanted.remove(&name.to_lowercase());
-                }
+                ctl.on_tick().await;
                 if last_save.elapsed() > Duration::from_secs(60) {
                     last_save = Instant::now();
-                    save_stats(&state.data_dir, &state.shared.stats.lock());
+                    save_stats(&ctl.state.data_dir, &ctl.state.shared.stats.lock());
                 }
             }
         }
+    }
+}
+
+/// 控制循环手里的东西。循环里不许干等(错开上线、验证微软账号都不在循环里 await),
+/// 不然这期间保命下线、退出都得排队
+struct Control {
+    swarm: Swarm,
+    state: EngineState,
+    /// 号名小写 → 客户端(上过线的都在,下线了也留着,再上线复用)
+    clients: HashMap<String, Client>,
+    /// 每个号的配置,改设置时原地替换,运行中的号当场生效
+    account_cfgs: HashMap<String, Arc<RwLock<AccountConfig>>>,
+    /// 「全部上线」排队的号,到点上一个(一起冲上去容易被服务器当成攻击)
+    queue: VecDeque<String>,
+    next_start: Instant,
+    /// 正在后台验证微软账号的号;验证完还在这里才上线,期间点了下线就作废
+    authing: HashSet<String>,
+    auth_tx: UnboundedSender<(String, Result<Account, String>)>,
+}
+
+impl Control {
+    /// 处理一条指令;返回 false 表示引擎退出了
+    async fn handle(&mut self, cmd: Cmd) -> bool {
+        match cmd {
+            Cmd::SetConfig(cfg) => {
+                let server_changed = cfg.server != self.state.config.read().server;
+                *self.state.config.write() = cfg;
+                sync_config(&self.swarm, &self.state, &mut self.account_cfgs);
+                if server_changed {
+                    let server = self.state.config.read().server.clone();
+                    match azalea::protocol::address::ResolvableAddr::resolve(server.as_str()).await {
+                        Ok(addr) => *self.swarm.address.write() = addr,
+                        Err(e) => warn!("新服务器地址解析失败: {e}"),
+                    }
+                }
+            }
+            Cmd::Start(name) => {
+                let key = name.to_lowercase();
+                self.queue.retain(|k| *k != key);
+                self.start(&key).await;
+            }
+            Cmd::Stop(name) => self.stop(&name, "已停止"),
+            Cmd::StartAll => self.queue_all(),
+            Cmd::StopAll => self.stop_all("已停止"),
+            Cmd::Chat(name, text) => {
+                if let Some(c) = self.clients.get(&name.to_lowercase()) {
+                    c.chat(text.clone());
+                    self.state.shared.log(&name, "info", format!("你发送了:{text}"));
+                }
+            }
+            Cmd::Drop(name, slot) => {
+                let Some(c) = self.clients.get(&name.to_lowercase()) else { return true };
+                let mut ecs = c.ecs.write();
+                // 开着别的界面时丢不了自己背包里的(界面编号对不上,azalea 也不发)
+                if in_game(&ecs, c.entity).is_none_or(|inv| inv.id != 0) {
+                    return true;
+                }
+                ecs.trigger(ContainerClickEvent {
+                    entity: c.entity,
+                    window_id: 0,
+                    operation: ClickOperation::Throw(ThrowClick::All { slot: slot as u16 }),
+                });
+            }
+            Cmd::MenuClick(name, window, slot, button) => {
+                let Some(c) = self.clients.get(&name.to_lowercase()) else { return true };
+                let mut ecs = c.ecs.write();
+                // 界面已经关了或者换了一个,这次点击作废(免得点到新界面的同一格)
+                if in_game(&ecs, c.entity).is_none_or(|inv| inv.id != window || inv.container_menu.is_none()) {
+                    return true;
+                }
+                let operation = match button {
+                    MenuButton::Left => ClickOperation::Pickup(PickupClick::Left { slot: Some(slot) }),
+                    MenuButton::Right => ClickOperation::Pickup(PickupClick::Right { slot: Some(slot) }),
+                    MenuButton::Shift => ClickOperation::QuickMove(QuickMoveClick::Left { slot }),
+                };
+                ecs.trigger(ContainerClickEvent { entity: c.entity, window_id: window, operation });
+            }
+            Cmd::MenuClose(name) => {
+                let Some(c) = self.clients.get(&name.to_lowercase()) else { return true };
+                let mut ecs = c.ecs.write();
+                let Some(id) = in_game(&ecs, c.entity).filter(|inv| inv.container_menu.is_some()).map(|inv| inv.id) else {
+                    return true;
+                };
+                ecs.trigger(CloseContainerEvent { entity: c.entity, id });
+            }
+            Cmd::Select(name, slot) => {
+                let Some(c) = self.clients.get(&name.to_lowercase()) else { return true };
+                let mut ecs = c.ecs.write();
+                if in_game(&ecs, c.entity).is_some() {
+                    ecs.trigger(SetSelectedHotbarSlotEvent { entity: c.entity, slot: slot.min(8) });
+                }
+            }
+            Cmd::Shutdown(done) => {
+                self.stop_all("已退出");
+                save_stats(&self.state.data_dir, &self.state.shared.stats.lock());
+                // 等断开的包发出去
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                if let Some(done) = done {
+                    let _ = done.send(());
+                }
+                self.swarm.exit();
+                return false;
+            }
+        }
+        true
+    }
+
+    /// 每半秒:ECS 里要求下线的(血太少保命)马上下;排队上线的到点上一个
+    async fn on_tick(&mut self) {
+        let requests: Vec<(String, String)> = std::mem::take(&mut *self.state.shared.stop_requests.lock());
+        for (name, reason) in requests {
+            self.state.shared.log(&name, "warn", reason.clone());
+            self.stop(&name, &reason);
+        }
+        if Instant::now() < self.next_start {
+            return;
+        }
+        let Some(key) = self.queue.pop_front() else { return };
+        self.start(&key).await;
+        self.next_start = Instant::now() + Duration::from_secs(self.state.config.read().stagger_secs as u64);
+    }
+
+    /// 启用的、还没在线的号排队上线
+    fn queue_all(&mut self) {
+        let names: Vec<String> = self.state.config.read().accounts.iter().filter(|a| a.enabled).map(|a| a.name.clone()).collect();
+        for name in names {
+            let key = name.to_lowercase();
+            if self.busy(&key) || self.queue.contains(&key) {
+                continue;
+            }
+            self.state.shared.view_mut(&name, |v| {
+                v.status = Status::Connecting;
+                v.status_text = "排队等着上线".into();
+            });
+            self.queue.push_back(key);
+        }
+    }
+
+    /// 已经在线、在连、在等重连或者在验证微软账号
+    fn busy(&self, key: &str) -> bool {
+        self.authing.contains(key) || self.clients.get(key).is_some_and(|c| c.get_component::<AutoReconnectDelay>().is_some())
+    }
+
+    async fn start(&mut self, key: &str) {
+        let Some(cfg) = self.account_cfgs.get(key).cloned() else {
+            warn!("没有这个号的配置: {key}");
+            return;
+        };
+        if self.busy(key) {
+            return;
+        }
+        let (name, auth) = {
+            let c = cfg.read();
+            (c.name.clone(), c.auth)
+        };
+        if auth == AuthKind::Offline {
+            self.connect(key, Account::offline(&name)).await;
+            return;
+        }
+        // 正版号先验证(令牌过期要联网续,最多等 30 秒),放到后台,验证完从 auth_rx 回来
+        self.state.shared.view_mut(&name, |v| {
+            v.status = Status::Connecting;
+            v.status_text = "正在验证微软账号".into();
+        });
+        self.authing.insert(key.to_owned());
+        let (tx, dir, key) = (self.auth_tx.clone(), self.state.data_dir.clone(), key.to_owned());
+        tokio::task::spawn_local(async move {
+            let account = microsoft::account(&name, &dir).await;
+            let _ = tx.send((key, account));
+        });
+    }
+
+    /// 微软账号验证完了;验证期间点了下线(authing 里已经没有)就作废
+    async fn authed(&mut self, key: String, account: Result<Account, String>) {
+        if !self.authing.remove(&key) {
+            return;
+        }
+        match account {
+            Ok(account) => self.connect(&key, account).await,
+            Err(e) => {
+                let name = self.display_name(&key);
+                self.state.shared.log(&name, "warn", e.clone());
+                self.state.shared.view_mut(&name, |v| {
+                    v.status = Status::Offline;
+                    v.status_text = e;
+                });
+            }
+        }
+    }
+
+    async fn connect(&mut self, key: &str, account: Account) {
+        let Some(cfg) = self.account_cfgs.get(key).cloned() else { return };
+        let name = cfg.read().name.clone();
+        self.state.shared.view_mut(&name, |v| {
+            v.status = Status::Connecting;
+            v.status_text = "正在连接".into();
+        });
+        self.state.shared.log(&name, "info", "开始连接服务器");
+        let settings = BotSettings { name, cfg, shared: self.state.shared.clone() };
+        let client = self.swarm.add(&account, settings).await;
+        let range = (self.state.config.read().reconnect_min_secs, self.state.config.read().reconnect_max_secs);
+        client.ecs.write().entity_mut(client.entity).insert(AutoReconnectDelay::new(random_delay(&range)));
+        self.clients.insert(key.to_owned(), client);
+    }
+
+    fn stop(&mut self, name: &str, reason: &str) {
+        let key = name.to_lowercase();
+        let queued = self.queue.contains(&key);
+        self.queue.retain(|k| *k != key);
+        let authing = self.authing.remove(&key);
+        let client = self.clients.get(&key);
+        if let Some(client) = client {
+            {
+                let mut ecs = client.ecs.write();
+                if let Ok(mut e) = ecs.get_entity_mut(client.entity) {
+                    e.remove::<AutoReconnectDelay>();
+                    e.remove::<InternalReconnectAfter>();
+                    // 还在连(TCP 没建好)时 disconnect 管不到,得把连接任务也掐掉,不然连上了照样登进去
+                    e.remove::<CreateConnectionTask>();
+                }
+            }
+            client.disconnect();
+        }
+        if client.is_none() && !queued && !authing {
+            return;
+        }
+        self.state.shared.view_mut(&self.display_name(&key), |v| {
+            v.status = Status::Offline;
+            v.status_text = reason.to_owned();
+            v.activity.clear();
+        });
+    }
+
+    fn stop_all(&mut self, reason: &str) {
+        let keys: HashSet<String> = self.clients.keys().chain(self.queue.iter()).chain(self.authing.iter()).cloned().collect();
+        for key in keys {
+            self.stop(&key, reason);
+        }
+    }
+
+    /// 配置里的原样大小写(界面按它显示)
+    fn display_name(&self, key: &str) -> String {
+        self.state.config.read().accounts.iter().find(|a| a.name.eq_ignore_ascii_case(key)).map(|a| a.name.clone()).unwrap_or(key.to_owned())
     }
 }
 
@@ -401,30 +552,6 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
 fn in_game(ecs: &World, entity: Entity) -> Option<&Inventory> {
     ecs.get::<WorldName>(entity)?;
     ecs.get::<Inventory>(entity)
-}
-
-/// 启用的号依次上线,每个之间隔几秒(一起冲上去容易被服务器当成攻击)
-async fn start_all_enabled(
-    swarm: &Swarm,
-    state: &EngineState,
-    account_cfgs: &HashMap<String, Arc<RwLock<AccountConfig>>>,
-    clients: &mut HashMap<String, Client>,
-    wanted: &mut HashSet<String>,
-) {
-    let names: Vec<String> = state.config.read().accounts.iter().filter(|a| a.enabled).map(|a| a.name.clone()).collect();
-    let stagger = Duration::from_secs(state.config.read().stagger_secs as u64);
-    let mut first = true;
-    for name in &names {
-        if clients.get(&name.to_lowercase()).is_some_and(|c| c.logged_in()) {
-            continue;
-        }
-        if !first {
-            tokio::time::sleep(stagger).await;
-        }
-        first = false;
-        start_one(swarm, state, account_cfgs, clients, name).await;
-        wanted.insert(name.to_lowercase());
-    }
 }
 
 /// 新配置同步进 ECS:每个号的设置原地替换、密码表、重连区间
@@ -452,72 +579,6 @@ fn sync_config(swarm: &Swarm, state: &EngineState, account_cfgs: &mut HashMap<St
     let keep: HashSet<String> = cfg.accounts.iter().map(|a| a.name.to_lowercase()).collect();
     state.shared.views.write().retain(|k, _| keep.contains(k));
     swarm.ecs.write().insert_resource(ReconnectRange(cfg.reconnect_min_secs, cfg.reconnect_max_secs));
-}
-
-async fn start_one(
-    swarm: &Swarm,
-    state: &EngineState,
-    account_cfgs: &HashMap<String, Arc<RwLock<AccountConfig>>>,
-    clients: &mut HashMap<String, Client>,
-    name: &str,
-) {
-    let key = name.to_lowercase();
-    let Some(cfg) = account_cfgs.get(&key).cloned() else {
-        warn!("没有这个号的配置: {name}");
-        return;
-    };
-    let (real_name, auth) = {
-        let c = cfg.read();
-        (c.name.clone(), c.auth)
-    };
-    if clients.get(&key).is_some_and(|c| c.logged_in()) {
-        return;
-    }
-    state.shared.view_mut(&real_name, |v| {
-        v.status = Status::Connecting;
-        v.status_text = if auth == AuthKind::Microsoft { "正在验证微软账号".into() } else { "正在连接".into() };
-    });
-    let account = match auth {
-        AuthKind::Offline => Account::offline(&real_name),
-        AuthKind::Microsoft => match microsoft::account(&real_name, &state.data_dir).await {
-            Ok(a) => a,
-            Err(e) => {
-                state.shared.log(&real_name, "warn", e.clone());
-                state.shared.view_mut(&real_name, |v| {
-                    v.status = Status::Offline;
-                    v.status_text = e;
-                });
-                return;
-            }
-        },
-    };
-    state.shared.log(&real_name, "info", "开始连接服务器");
-    let settings = BotSettings { name: real_name.clone(), cfg, shared: state.shared.clone() };
-    let client = swarm.add(&account, settings).await;
-    let range = (state.config.read().reconnect_min_secs, state.config.read().reconnect_max_secs);
-    client.ecs.write().entity_mut(client.entity).insert(AutoReconnectDelay::new(random_delay(&range)));
-    clients.insert(key, client);
-}
-
-fn stop_one(state: &EngineState, clients: &mut HashMap<String, Client>, name: &str, reason: &str) {
-    let key = name.to_lowercase();
-    let Some(client) = clients.get(&key) else { return };
-    {
-        let mut ecs = client.ecs.write();
-        if let Ok(mut e) = ecs.get_entity_mut(client.entity) {
-            e.remove::<AutoReconnectDelay>();
-            e.remove::<InternalReconnectAfter>();
-            // 还在连(TCP 没建好)时 disconnect 管不到,得把连接任务也掐掉,不然连上了照样登进去
-            e.remove::<CreateConnectionTask>();
-        }
-    }
-    client.disconnect();
-    let display = state.config.read().accounts.iter().find(|a| a.name.eq_ignore_ascii_case(name)).map(|a| a.name.clone()).unwrap_or(name.to_owned());
-    state.shared.view_mut(&display, |v| {
-        v.status = Status::Offline;
-        v.status_text = reason.to_owned();
-        v.activity.clear();
-    });
 }
 
 fn stats_path(dir: &std::path::Path) -> PathBuf {
