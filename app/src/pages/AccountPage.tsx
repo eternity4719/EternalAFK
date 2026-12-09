@@ -215,6 +215,7 @@ function Overview({ name, view, onTab }: { name: string; view: BotView | undefin
             ) : (
               "手上空着"
             )}
+            <Tag title="服务器给的攻击距离减去设置里的余量">攻击距离 {view.attack_range.toFixed(1)} 格</Tag>
             <span style={{ flex: 1 }} />
             <span>
               {worldName(view.world)} · {view.pos?.map(Math.floor).join(", ")}

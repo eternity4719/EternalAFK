@@ -55,6 +55,8 @@ pub struct CombatState {
     pub recent_hit_pos: Vec<(u64, azalea::Vec3)>,
     /// 服务器发来的攻击速度(没收到前按原版空手的 4)。azalea 不处理属性包,这里自己记
     pub attack_speed: Option<f64>,
+    /// 服务器给的攻击距离(entity_interaction_range 属性,没收到前按原版 3;修为高的服务器会更远)
+    pub reach_limit: Option<f64>,
     /// 攻击蓄力从哪一 tick 开始算:出手、换了手上物品的种类都从头算(原版客户端和服务器都这样)
     pub charge_since: u64,
     /// 上一 tick 手上拿的物品种类
@@ -74,15 +76,21 @@ pub struct CombatState {
 
 impl CombatState {
     /// 重新进服(上线、重连、换子服)时清掉上一次的:打过哪些怪、追怪的中心点、回点指令发没发过……
-    /// 只留每分钟击杀(界面显示)和攻击速度(服务器还会再发,先用着)
+    /// 只留每分钟击杀(界面显示)、攻击速度和攻击距离(服务器还会再发,先用着)
     pub fn reset_session(&mut self) {
         *self = Self {
             recent_kills: std::mem::take(&mut self.recent_kills),
             attack_speed: self.attack_speed,
+            reach_limit: self.reach_limit,
             // 回点指令从进服这一刻开始计时
             last_hit_at: Some(Instant::now()),
             ..Default::default()
         };
+    }
+
+    /// 实际按多远打:服务器给的攻击距离(没收到按原版 3)减去设置里的余量,最少 0.5 格
+    pub fn attack_range(&self, margin: f64) -> f64 {
+        (self.reach_limit.unwrap_or(3.0) - margin.clamp(0.1, 2.0)).max(0.5)
     }
 
     /// 蓄满要几 tick:原版 20 / 攻击速度。1.8 攻击手感的服务器把攻击速度发成很大的数,蓄满只要 1 tick

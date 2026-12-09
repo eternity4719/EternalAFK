@@ -114,9 +114,10 @@ pub const DEFAULT_MOBS: &[&str] = &[
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CombatConfig {
-    /// 攻击距离(格,眼睛沿视线到怪的碰撞箱)。原版上限是 3,但怪在动,服务器那边看到的位置差一点,
-    /// 实测按 3 打 Grim 会报 3.03~3.07 的 Reach,所以默认 2.6、最多 2.9
-    pub range: f64,
+    /// 攻击距离余量(格):实际按「服务器给的攻击距离 - 这个数」打(眼睛沿视线到怪的碰撞箱)。
+    /// 服务器给的距离是玩家的 entity_interaction_range 属性(原版 3,有的服务器修为、装备会加),从属性包里读。
+    /// 怪在动,服务器那边看到的位置差一点,实测按满距离打 Grim 会报超出 0.03~0.07 的 Reach,默认留 0.4(原版就是 2.6)
+    pub range_margin: f64,
     /// 打哪些实体(实体 id,不带 minecraft:;玩家是 player),界面上弹窗勾选
     pub mobs: Vec<String>,
     /// 不打起了名字的(命名牌起名的宠物之类)。默认关:有的服务器副本里的怪全带名字
@@ -140,7 +141,7 @@ pub struct CombatConfig {
 impl Default for CombatConfig {
     fn default() -> Self {
         Self {
-            range: 2.6,
+            range_margin: 0.4,
             mobs: DEFAULT_MOBS.iter().map(|s| s.to_string()).collect(),
             ignore_named: false,
             ignore_tamed: true,

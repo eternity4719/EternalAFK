@@ -103,8 +103,8 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
 
       <Card>
         <CardTitle>刷怪</CardTitle>
-        <Field label="攻击距离(格)" hint="原版上限 3 格。怪在动、会被击退,按 3 打服务器的反作弊会报超距离,默认 2.6">
-          <NumberInput value={combat.range} min={1} max={2.9} step={0.1} onChange={(v) => setCombat({ range: v })} />
+        <Field label="攻击距离余量(格)" hint="按服务器给的攻击距离(原版 3 格,修为、装备会加)少打这么多。怪在动、会被击退,不留余量反作弊会报超距离,默认 0.4">
+          <NumberInput value={combat.range_margin} min={0.1} max={2} step={0.1} onChange={(v) => setCombat({ range_margin: v })} />
         </Field>
         <Field label="出手频率" hint="每下只打一只;有攻击冷却的服务器会自动等蓄力满再打(按服务器给的攻击速度算)">
           <Select value={combat.interval_ticks} onChange={(e) => setCombat({ interval_ticks: Number(e.target.value) })}>

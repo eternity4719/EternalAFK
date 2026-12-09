@@ -39,6 +39,8 @@ pub struct BotView {
     pub activity: String,
     pub kills: u64,
     pub kills_per_min: f32,
+    /// 实际按多远打(服务器给的攻击距离减去余量),界面上看修为、装备加的距离有没有生效
+    pub attack_range: f32,
     pub attacks: u64,
     pub catches: u64,
     pub catches_per_hour: f32,

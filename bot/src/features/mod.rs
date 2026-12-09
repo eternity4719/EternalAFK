@@ -28,7 +28,7 @@ impl Plugin for FeaturesPlugin {
                     revive_local_player,
                     fishing::track_bobbers,
                     combat::count_kills,
-                    combat::read_attack_speed,
+                    combat::read_attributes,
                     view::measure_tps,
                     automation::on_chat,
                     automation::on_death,

@@ -129,8 +129,8 @@ pub fn combat_tick(
         let can_swing = tick.0.saturating_sub(state.last_attack) >= combat.interval_ticks.max(1) as u64 && state.charged(tick.0);
 
         let eye = pos.up(dims.eye_height as f64);
-        // 上限 2.9:按 3 格打,怪在动,Grim 看到的距离会多出几厘米,报 Reach
-        let range = combat.range.clamp(0.5, 2.9);
+        // 服务器给的攻击距离(修为高的更远)减去余量:按满距离打,怪在动,Grim 看到的距离会多出几厘米,报 Reach
+        let range = state.attack_range(combat.range_margin);
         let chunks = &world.shared.read().chunks;
 
         // 追怪的中心点:没有(刚上线、刚被传送)或者换了世界,就以现在的位置为中心
@@ -347,8 +347,8 @@ pub fn stop_chase(bot: Entity, state: &mut CombatState, force: bool, stops: &mut
     state.chase_goal = None;
 }
 
-/// 记下服务器发来的攻击速度。azalea 收到属性包什么都不做,它自带的蓄力一直按默认的 4 算,不能用
-pub fn read_attack_speed(
+/// 记下服务器发来的攻击速度和攻击距离。azalea 收到属性包什么都不做(它自带的蓄力一直按默认的 4 算,攻击距离也不管),只能自己读
+pub fn read_attributes(
     mut events: MessageReader<ReceiveGamePacketEvent>,
     mut bots: Query<(&MinecraftEntityId, &mut CombatState), With<LocalEntity>>,
 ) {
@@ -358,12 +358,21 @@ pub fn read_attack_speed(
         if p.entity_id != *own_id {
             continue;
         }
-        let Some(snap) = p.values.iter().find(|v| v.attribute == Attribute::AttackSpeed) else { continue };
-        let speed = attribute_value(snap.base, &snap.modifiers).clamp(0.0, 1024.0);
-        if state.attack_speed != Some(speed) {
-            debug!("攻击速度 {speed:.2},蓄满 {:.1} tick", 20.0 / speed.max(0.01));
+        // 一个属性包里可能只有其中一项,有哪项更新哪项
+        if let Some(snap) = p.values.iter().find(|v| v.attribute == Attribute::AttackSpeed) {
+            let speed = attribute_value(snap.base, &snap.modifiers).clamp(0.0, 1024.0);
+            if state.attack_speed != Some(speed) {
+                debug!("攻击速度 {speed:.2},蓄满 {:.1} tick", 20.0 / speed.max(0.01));
+            }
+            state.attack_speed = Some(speed);
         }
-        state.attack_speed = Some(speed);
+        if let Some(snap) = p.values.iter().find(|v| v.attribute == Attribute::EntityInteractionRange) {
+            let reach = attribute_value(snap.base, &snap.modifiers).clamp(0.0, 64.0);
+            if state.reach_limit != Some(reach) {
+                debug!("攻击距离 {reach:.2}");
+            }
+            state.reach_limit = Some(reach);
+        }
     }
 }
 

@@ -53,7 +53,8 @@ export type FullAction = "stop" | "drop_junk" | "command";
 export type Status = "offline" | "connecting" | "online" | "reconnecting";
 
 export interface CombatConfig {
-  range: number;
+  /** 攻击距离余量:按服务器给的攻击距离减去它打 */
+  range_margin: number;
   /** 打哪些实体(实体 id;玩家是 player) */
   mobs: string[];
   ignore_named: boolean;
@@ -186,6 +187,8 @@ export interface BotView {
   activity: string;
   kills: number;
   kills_per_min: number;
+  /** 实际按多远打(服务器给的攻击距离减去余量) */
+  attack_range: number;
   attacks: number;
   catches: number;
   catches_per_hour: number;

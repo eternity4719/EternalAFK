@@ -143,6 +143,7 @@ pub fn snapshot(
             v.attacks = attacks;
             v.catches = catches;
             v.kills_per_min = combat.recent_kills.len() as f32;
+            v.attack_range = combat.attack_range(cfg.combat.range_margin) as f32;
             // 这次上线以来的渔获 ÷ 在线时长,刚上线不到一分钟不算(数太飘)
             let base = *session.catches_base.get_or_insert(catches);
             let hours = session.since.elapsed().as_secs_f32() / 3600.0;
