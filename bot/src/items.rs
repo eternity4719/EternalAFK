@@ -2,7 +2,7 @@
 
 use azalea_inventory::{
     ItemStack,
-    components::{ChargedProjectiles, CustomName, Damage, Enchantments, Food, ItemName, Lore, MaxDamage},
+    components::{ChargedProjectiles, Consumable, CustomName, Damage, Enchantments, Food, ItemName, Lore, MaxDamage},
 };
 
 use crate::{
@@ -72,19 +72,27 @@ pub fn is_enchanted(stack: &ItemStack) -> bool {
         .unwrap_or(false)
 }
 
-/// 能吃的东西:有食物组件、不在黑名单里
-pub fn is_food(stack: &ItemStack, blacklist: &[String]) -> bool {
-    let Some(data) = stack.as_present() else { return false };
-    if data.get_component::<Food>().is_none() {
-        return false;
+/// 能不能吃、多想吃它(越大越先吃),不能吃返回 None:
+/// - 名字里带 extra 里的字、又能「吃」(有可食用组件)的:插件做的丹药之类(辟谷丹),没有食物组件也吃,而且排最前;
+/// - 普通食物:有食物组件、不在黑名单里,按饱食度排
+pub fn food_rank(stack: &ItemStack, blacklist: &[String], extra: &[String]) -> Option<i32> {
+    let data = stack.as_present()?;
+    if data.get_component::<Consumable>().is_some() {
+        let name = plain_name(stack);
+        if !name.is_empty() && extra.iter().any(|e| !e.trim().is_empty() && name.contains(e.trim())) {
+            return Some(1000);
+        }
     }
+    let food = data.get_component::<Food>()?;
     let id = item_id(stack);
-    !blacklist.iter().any(|b| strip_ns(b) == id)
+    (!blacklist.iter().any(|b| strip_ns(b) == id)).then_some(food.nutrition)
 }
 
-/// 食物的饱食度,挑最顶饱的吃
-pub fn food_value(stack: &ItemStack) -> i32 {
-    stack.as_present().and_then(|d| d.get_component::<Food>().map(|f| f.nutrition)).unwrap_or(0)
+/// 物品显示的名字(去掉颜色):自定义名字优先,其次插件常用的物品名组件;都没有是空串
+pub fn plain_name(stack: &ItemStack) -> String {
+    let Some(data) = stack.as_present() else { return String::new() };
+    let name = data.component_patch.get::<CustomName>().map(|n| &n.name).or_else(|| data.component_patch.get::<ItemName>().map(|n| &n.name));
+    name.map(|n| n.to_string()).unwrap_or_default()
 }
 
 /// 武器排名:剑优先(能横扫),再到斧、三叉戟、锤;同类按材质。0 = 不是武器

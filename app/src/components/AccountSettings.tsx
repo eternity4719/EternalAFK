@@ -218,6 +218,9 @@ export function AccountSettings({ account, onChange }: { account: AccountConfig;
         <Field label="或者血量低于等于" hint="吃东西才能回血">
           <NumberInput value={survival.eat_health_below} min={0} max={40} onChange={(v) => setSurvival({ eat_health_below: v })} />
         </Field>
+        <Field label="也当吃的" hint="物品名里带这些字的也吃,比普通食物先吃;给插件做的丹药用(比如辟谷丹),每行一个" wide>
+          <ListInput value={survival.extra_foods} onChange={(v) => setSurvival({ extra_foods: v })} placeholder="辟谷丹" rows={2} />
+        </Field>
         <Field label="不吃的东西" hint="每行一个物品 id" wide>
           <ListInput value={survival.food_blacklist} onChange={(v) => setSurvival({ food_blacklist: v })} rows={2} />
         </Field>

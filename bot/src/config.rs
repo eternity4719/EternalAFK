@@ -238,6 +238,9 @@ pub struct SurvivalConfig {
     pub eat_health_below: f32,
     /// 不吃的东西
     pub food_blacklist: Vec<String>,
+    /// 名字里带这些字、能吃的东西也吃,而且比普通食物先吃:插件做的丹药之类(没有饱食度,原版不算食物),
+    /// 默认永恒世界的辟谷丹(吃一粒一小时不饿)
+    pub extra_foods: Vec<String>,
     /// 血量低于这个就下线保命,0 = 不管
     pub quit_health_below: f32,
     /// 死了重生后执行的指令
@@ -253,6 +256,7 @@ impl Default for SurvivalConfig {
             food_blacklist: ["rotten_flesh", "spider_eye", "poisonous_potato", "pufferfish", "suspicious_stew", "chorus_fruit"]
                 .map(String::from)
                 .to_vec(),
+            extra_foods: vec!["辟谷丹".to_owned()],
             quit_health_below: 0.0,
             respawn_commands: Vec::new(),
         }

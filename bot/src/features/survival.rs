@@ -77,25 +77,26 @@ pub fn auto_eat(
         }
 
         let slots = inv.inventory_menu.slots();
-        // 手上已经是吃的(上一轮刚切过来):直接吃
+        let rank = |i: usize| items::food_rank(&slots[i], &survival.food_blacklist, &survival.extra_foods);
+        let best_in = |range: std::ops::Range<usize>| range.filter_map(|i| rank(i).map(|r| (i, r))).max_by_key(|&(_, r)| r);
+        let best_hotbar = best_in(HOTBAR_START..HOTBAR_START + 9);
+        let best_main = best_in(MAIN_START..HOTBAR_START);
+        let best = best_hotbar.into_iter().chain(best_main).map(|(_, r)| r).max();
+        // 手上已经是最该吃的(上一轮刚切过来):直接吃。辟谷丹这类排在普通食物前面,手上是面包、快捷栏有丹就先换丹
         let held = HOTBAR_START + inv.selected_hotbar_slot as usize;
-        if items::is_food(&slots[held], &survival.food_blacklist) {
+        if rank(held).is_some_and(|r| best.is_some_and(|b| r >= b)) {
             eat.last_try = Some(Instant::now());
             use_held_item(&mut commands, bot, &mut prediction, look, false);
             eat.since = Some(Instant::now());
             shared.log(&settings.name, "info", format!("饱食度 {}、血量 {:.0},开吃", hunger.food, hp));
             continue;
         }
-        let best_in = |range: std::ops::Range<usize>| {
-            range
-                .filter(|&i| items::is_food(&slots[i], &survival.food_blacklist))
-                .max_by_key(|&i| items::food_value(&slots[i]))
-        };
-        let slot = match best_in(HOTBAR_START..HOTBAR_START + 9) {
-            Some(i) => (i - HOTBAR_START) as u8,
-            None => {
-                // 快捷栏没吃的:把背包里的换到当前格吃,吃完这格里是吃的,原来那件被换去背包了,下一轮换武器/鱼竿会再换回来
-                let Some(from) = best_in(MAIN_START..HOTBAR_START) else {
+        let slot = match best_hotbar {
+            Some((i, r)) if best_main.is_none_or(|(_, m)| m <= r) => (i - HOTBAR_START) as u8,
+            _ => {
+                // 快捷栏没吃的(或者背包里有更该吃的):把背包里的换到当前格吃,吃完这格里是吃的,原来那件被换去背包了,
+                // 下一轮换武器/鱼竿会再换回来
+                let Some((from, _)) = best_main else {
                     alerts.push("饿了,但背包里没有能吃的");
                     continue;
                 };

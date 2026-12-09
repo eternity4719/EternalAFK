@@ -90,6 +90,8 @@ export interface SurvivalConfig {
   eat_food_below: number;
   eat_health_below: number;
   food_blacklist: string[];
+  /** 名字里带这些字的也当吃的,先吃(插件做的丹药) */
+  extra_foods: string[];
   quit_health_below: number;
   respawn_commands: string[];
 }
