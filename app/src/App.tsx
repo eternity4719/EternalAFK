@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { styled } from "@linaria/react";
-import { api, type AccountConfig, type AppConfig, type AppInfo, type BotView } from "./ipc";
+import { api, IS_WEB, LOGGED_OUT_EVENT, openExternal, web, type AccountConfig, type AppConfig, type AppInfo, type BotView } from "./ipc";
+import { LoginPage } from "./pages/LoginPage";
 import { usePoll } from "./hooks";
 import { TitleBar, type Page } from "./components/TitleBar";
 import { AccountsPage } from "./pages/AccountsPage";
@@ -52,7 +52,25 @@ const Notice = styled.div`
   font-size: 13px;
 `;
 
+/** 网页版先过登录;电脑版、安卓版直接进 */
 export default function App() {
+  const [loggedIn, setLoggedIn] = useState<boolean | null>(IS_WEB ? null : true);
+  useEffect(() => {
+    if (!IS_WEB) return;
+    web
+      .session()
+      .then((s) => setLoggedIn(s.logged_in))
+      .catch(() => setLoggedIn(false));
+    const out = () => setLoggedIn(false);
+    window.addEventListener(LOGGED_OUT_EVENT, out);
+    return () => window.removeEventListener(LOGGED_OUT_EVENT, out);
+  }, []);
+  if (loggedIn === null) return null;
+  if (!loggedIn) return <LoginPage onLogin={() => setLoggedIn(true)} />;
+  return <Workbench />;
+}
+
+function Workbench() {
   const [page, setPage] = useState<Page>("accounts");
   const [open, setOpen] = useState<string | null>(null);
   const [config, setConfig] = useState<AppConfig>();
@@ -113,7 +131,7 @@ export default function App() {
           setPage(p);
           setOpen(null);
         }}
-        onServerClick={() => openUrl(SITE)}
+        onServerClick={() => openExternal(SITE)}
       />
       <Main>
         {info?.broken_config && page === "accounts" && (

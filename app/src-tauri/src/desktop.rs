@@ -10,7 +10,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::MacosLauncher;
 
-use crate::commands::AppState;
+use eternal_host::Host;
 
 /// 开机自启时带这个参数:不弹窗口,只在托盘里挂机
 const TRAY_ARG: &str = "--tray";
@@ -33,7 +33,7 @@ pub fn setup(app: &App) -> tauri::Result<()> {
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else { return };
     api.prevent_close();
-    if window.app_handle().state::<AppState>().config.lock().close_to_tray {
+    if window.app_handle().state::<Host>().config.lock().close_to_tray {
         let _ = window.hide();
     } else {
         quit(window.app_handle());
@@ -50,7 +50,7 @@ fn show_main(app: &AppHandle) {
 
 /// 退出:先让所有号下线、统计落盘,再关程序
 fn quit(app: &AppHandle) {
-    app.state::<AppState>().engine.send(Cmd::Shutdown(None));
+    app.state::<Host>().engine.send(Cmd::Shutdown(None));
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(900));
@@ -71,8 +71,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_main(app),
-            "start_all" => app.state::<AppState>().engine.send(Cmd::StartAll),
-            "stop_all" => app.state::<AppState>().engine.send(Cmd::StopAll),
+            "start_all" => app.state::<Host>().engine.send(Cmd::StartAll),
+            "stop_all" => app.state::<Host>().engine.send(Cmd::StopAll),
             "quit" => quit(app),
             _ => {}
         })

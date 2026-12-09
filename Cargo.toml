@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["bot", "app/src-tauri"]
+members = ["bot", "host", "server", "app/src-tauri"]
 
 [profile.dev.package."*"]
 # 依赖(azalea/bevy)开优化,不然调试版跑物理和寻路慢得没法用;自己的代码保持调试编译

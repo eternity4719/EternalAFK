@@ -9,7 +9,7 @@ use std::{sync::OnceLock, time::Duration};
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
 use tracing::{info, warn};
 
-use crate::commands::AppState;
+use eternal_host::Host;
 
 /// 给通知栏「退出」用(从 Java 那边进来,拿不到别的上下文)
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -38,7 +38,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
 pub fn quit(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        app.state::<AppState>().engine.shutdown(Duration::from_secs(5));
+        app.state::<Host>().shutdown(Duration::from_secs(5));
         app.exit(0);
         // 界面已经没了的时候事件循环不一定还转得动,兜底
         std::thread::sleep(Duration::from_secs(2));
@@ -50,7 +50,7 @@ pub fn quit(app: &AppHandle) {
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_mcyyy_eternal_1afk_AfkService_nativeActiveCount(_env: *mut std::ffi::c_void, _class: *mut std::ffi::c_void) -> i32 {
     let Some(app) = APP.get() else { return 0 };
-    let Some(state) = app.try_state::<AppState>() else { return 0 };
+    let Some(state) = app.try_state::<Host>() else { return 0 };
     state.engine.shared.views.read().values().filter(|v| v.status != eternal_bot::state::Status::Offline).count() as i32
 }
 

@@ -1,0 +1,26 @@
+[package]
+name = "eternal-afk-server"
+description = "永恒挂机网页版(Docker 版):不带窗口,跑同一套挂机内核,自带网页界面"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+eternal-bot = { path = "../bot" }
+eternal-host = { path = "../host" }
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = "0.12"
+# 界面(app/dist)编进程序里,一个文件就能跑
+rust-embed = "8"
+mime_guess = "2"
+# 账号的登录密码落盘加密:密钥由启动密码派生
+aes-gcm = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

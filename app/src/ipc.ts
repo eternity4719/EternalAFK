@@ -1,8 +1,51 @@
 // 和 Rust 端对应的类型与命令。字段名照 serde 的输出(Rust 结构体字段原名,蛇形)。
-import { invoke } from "@tauri-apps/api/core";
+// 同一套界面跑在三个地方:电脑版、安卓版(Tauri 命令),网页版/Docker 版(HTTP 接口,命令名和参数一样)。
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
+/** 在 Tauri 程序里(电脑版、安卓版) */
+const IS_TAURI = "__TAURI_INTERNALS__" in window;
 /** 安卓版:没有窗口按钮、托盘、数据文件夹,界面按手机屏幕排 */
-export const IS_ANDROID = navigator.userAgent.includes("Android");
+export const IS_ANDROID = IS_TAURI && navigator.userAgent.includes("Android");
+/** 网页版(Docker 版):浏览器打开,要登录;没有托盘、开机自启、数据文件夹 */
+export const IS_WEB = !IS_TAURI;
+/** 电脑版(有窗口按钮、托盘) */
+export const IS_DESKTOP = IS_TAURI && !IS_ANDROID;
+/** 触屏(没有鼠标悬停、右键是长按):安卓版,或者手机浏览器打开网页版 */
+export const IS_TOUCH = window.matchMedia("(pointer: coarse)").matches;
+
+/** 网页版会话过期(服务器重启、在别处退出登录):界面回到登录页 */
+export const LOGGED_OUT_EVENT = "afk-logged-out";
+
+/** 调后端:Tauri 里走命令,网页版 POST /api/<命令名>。出错都是抛一条中文字符串,和 Tauri 一样 */
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (IS_TAURI) return tauriInvoke<T>(cmd, args);
+  const res = await fetch(`/api/${cmd}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(args ?? {}),
+  });
+  const body = await res.json().catch(() => `请求失败(${res.status})`);
+  if (res.status === 401) window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
+  if (!res.ok) throw body;
+  return body as T;
+}
+
+/** 用浏览器打开外部链接(官网、微软登录页):Tauri 里交给系统浏览器,网页版开新标签页 */
+export function openExternal(url: string) {
+  if (IS_TAURI) return void openUrl(url);
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+/** 网页版的登录(电脑版、安卓版用不着) */
+export const web = {
+  session: () => fetch("/api/session").then((r) => r.json() as Promise<{ logged_in: boolean }>),
+  login: async (password: string) => {
+    const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+    if (!res.ok) throw await res.json().catch(() => "登录失败");
+  },
+  logout: () => fetch("/api/logout", { method: "POST" }).then(() => window.dispatchEvent(new Event(LOGGED_OUT_EVENT))),
+};
 
 export type Mode = "idle" | "farm" | "fish";
 export type TargetSort = "angle" | "nearest" | "lowest_health";

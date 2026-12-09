@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { styled } from "@linaria/react";
-import { api, IS_ANDROID, type MenuView, type SlotView } from "../ipc";
+import { api, IS_TOUCH, type MenuView, type SlotView } from "../ipc";
 import { itemName } from "../lib/items";
 import { McText } from "./ChatPanel";
 import { SlotCell } from "./Inventory";
@@ -137,7 +137,7 @@ export function MenuPanel({ name, menu }: { name: string; menu: MenuView }) {
           </div>
         </div>
         <div className="info">
-          {hovered?.id ? <ItemInfo slot={hovered} /> : <span className="hint">{IS_ANDROID ? "点一下格子 = 左键点,长按 = 右键点;点过的格子这里显示物品说明。" : "鼠标指着格子看物品说明。左键点、右键点、按住 Shift 点,和游戏里一样。"}</span>}
+          {hovered?.id ? <ItemInfo slot={hovered} /> : <span className="hint">{IS_TOUCH ? "点一下格子 = 左键点,长按 = 右键点;点过的格子这里显示物品说明。" : "鼠标指着格子看物品说明。左键点、右键点、按住 Shift 点,和游戏里一样。"}</span>}
           {menu.carried.id && (
             <div className="carried">
               <span>手上拿着</span>

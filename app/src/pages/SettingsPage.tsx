@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { api, IS_ANDROID, type AppConfig, type AppInfo } from "../ipc";
+import { api, IS_ANDROID, IS_DESKTOP, IS_WEB, web, type AppConfig, type AppInfo } from "../ipc";
 import { Button, Card, CardTitle, Field, Input, NumberInput, Switch } from "../components/ui";
 
 const Grid = styled.div`
@@ -59,6 +59,15 @@ export function SettingsPage({ config, info, onChange }: { config: AppConfig; in
               </Button>
             </Field>
           </>
+        ) : IS_WEB ? (
+          <>
+            <div className="note">网页关掉、电脑关机都不影响,挂机一直在服务器上跑。容器重启后,勾了「打开程序就全部上线」的话号会自己上线。</div>
+            <Field label="退出登录" hint="这个浏览器要重新输密码才能进;挂机不受影响">
+              <Button size="small" onClick={() => web.logout()}>
+                退出登录
+              </Button>
+            </Field>
+          </>
         ) : (
           <>
             <Field label="开机自动打开" hint="开机后直接缩在右下角托盘里挂机,不弹窗口">
@@ -70,7 +79,7 @@ export function SettingsPage({ config, info, onChange }: { config: AppConfig; in
           </>
         )}
       </Card>
-      {!IS_ANDROID && <DataCard info={info} />}
+      {IS_DESKTOP && <DataCard info={info} />}
     </Grid>
   );
 }

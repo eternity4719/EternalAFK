@@ -1,6 +1,5 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { styled } from "@linaria/react";
-import type { AppInfo } from "../ipc";
+import { openExternal, type AppInfo } from "../ipc";
 import iconUrl from "../../src-tauri/icons/128x128.png";
 import { Button, Card, CardTitle } from "../components/ui";
 
@@ -71,7 +70,7 @@ export function AboutPage({ info }: { info: AppInfo | undefined }) {
           <p>官网有服务器介绍、客户端下载、排行榜和一堆小工具。</p>
         </Text>
         <Row>
-          <Button variant="primary" onClick={() => openUrl(SITE)}>
+          <Button variant="primary" onClick={() => openExternal(SITE)}>
             打开官网 4.mcyyy.com
           </Button>
         </Row>
@@ -97,7 +96,7 @@ export function AboutPage({ info }: { info: AppInfo | undefined }) {
           </p>
         </Text>
         <Row>
-          <Button onClick={() => openUrl(REPO)}>源代码</Button>
+          <Button onClick={() => openExternal(REPO)}>源代码</Button>
         </Row>
       </Card>
     </div>

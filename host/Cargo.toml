@@ -1,0 +1,16 @@
+[package]
+name = "eternal-host"
+description = "永恒挂机的命令层:电脑版、安卓版、网页服务(Docker)共用,界面上每个操作对应这里一个方法"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+eternal-bot = { path = "../bot" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = "0.12"
+# 微软登录等玩家登录的任务要能中途掐掉
+tokio = { version = "1", features = ["rt"] }
+tracing = "0.1"

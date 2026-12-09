@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { styled } from "@linaria/react";
 import iconUrl from "../../src-tauri/icons/64x64.png";
-import { IS_ANDROID } from "../ipc";
+import { IS_ANDROID, IS_DESKTOP } from "../ipc";
 
 export type Page = "accounts" | "stats" | "settings" | "about";
 
@@ -92,6 +92,10 @@ const Drag = styled.div`
 `;
 
 const Server = styled.button`
+  @media (max-width: 760px) {
+    display: none;
+  }
+
   align-self: center;
   margin-right: 10px;
   height: 24px;
@@ -159,21 +163,22 @@ export function TitleBar({ page, onPage, onServerClick }: { page: Page; onPage: 
         ))}
       </Tabs>
       <Drag data-tauri-drag-region />
-      {/* 手机上一行放不下,官网入口在「关于」页 */}
-      {!IS_ANDROID && <DesktopEnd onServerClick={onServerClick} />}
+      {/* 安卓上一行放不下,官网入口在「关于」页;网页版在窄屏上也藏起来(CSS) */}
+      {!IS_ANDROID && (
+        <Server type="button" onClick={onServerClick} title="打开永恒世界服务器官网">
+          永恒世界服务器 · 1.mcyyy.com
+        </Server>
+      )}
+      {IS_DESKTOP && <WindowButtons />}
     </Bar>
   );
 }
 
-/** 电脑版右上角:服务器官网入口 + 窗口按钮 */
-function DesktopEnd({ onServerClick }: { onServerClick: () => void }) {
+/** 电脑版右上角的窗口按钮(网页版、安卓版没有窗口) */
+function WindowButtons() {
   const win = getCurrentWindow();
   return (
-    <>
-      <Server type="button" onClick={onServerClick} title="打开永恒世界服务器官网">
-        永恒世界服务器 · 1.mcyyy.com
-      </Server>
-      <WinButtons>
+    <WinButtons>
         <button type="button" title="最小化" onClick={() => win.minimize()}>
           <svg viewBox="0 0 10 10">
             <path d="M0 5h10" stroke="currentColor" strokeWidth="1" />
@@ -189,7 +194,6 @@ function DesktopEnd({ onServerClick }: { onServerClick: () => void }) {
             <path d="M0 0l10 10M10 0L0 10" stroke="currentColor" strokeWidth="1" />
           </svg>
         </button>
-      </WinButtons>
-    </>
+    </WinButtons>
   );
 }

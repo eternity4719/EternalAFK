@@ -10,7 +10,7 @@ mod store;
 #[cfg(desktop)]
 mod webview2;
 
-use commands::AppState;
+use eternal_host::Host;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -28,7 +28,8 @@ pub fn run() {
         .setup(|app| {
             let dir = store::data_dir(app.handle());
             init_logging(&dir);
-            app.manage(AppState::new(dir));
+            let version = app.package_info().version.to_string();
+            app.manage(Host::new(dir, version, store::secrets()));
             #[cfg(desktop)]
             desktop::setup(app)?;
             #[cfg(target_os = "android")]

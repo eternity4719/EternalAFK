@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { styled } from "@linaria/react";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { api } from "../ipc";
+import { api, openExternal } from "../ipc";
 import { Button } from "./ui";
 
 const Box = styled.div`
@@ -62,7 +61,7 @@ export function MicrosoftLogin({ label = "登录微软账号", onDone }: { label
         return;
       }
       setStep({ kind: "waiting", code, url });
-      openUrl(url);
+      openExternal(url);
       const name = await api.msLoginWait();
       setStep({ kind: "idle" });
       onDone(name);
@@ -82,7 +81,7 @@ export function MicrosoftLogin({ label = "登录微软账号", onDone }: { label
           <Button size="small" variant="ghost" onClick={() => navigator.clipboard.writeText(step.code)}>
             复制
           </Button>
-          <Button size="small" variant="ghost" onClick={() => openUrl(step.url)}>
+          <Button size="small" variant="ghost" onClick={() => openExternal(step.url)}>
             重新打开登录页
           </Button>
         </div>
