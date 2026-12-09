@@ -14,7 +14,7 @@ use azalea_inventory::operations::{ClickOperation, SwapClick};
 use crate::{
     config::Mode,
     items::{self, HOTBAR_START, MAIN_START},
-    runtime::{Alerts, BotSettings, EatState, TickCount, use_held_item},
+    runtime::{Alerts, BotSettings, CombatState, EatState, TickCount, use_held_item},
     state::Shared,
 };
 
@@ -136,18 +136,19 @@ pub fn quit_on_low_health(
     }
 }
 
-/// 刷怪时手上拿最好的武器;快要坏的换下来。快捷栏没有武器就从背包里换一把到当前格
+/// 刷怪时手上拿最好的武器;快要坏的换下来。快捷栏没有武器就从背包里换一把到当前格。
+/// 手上的武器低于耐久保护、又没别的可换,就让刷怪停手并提示(不然会一直打到碎)
 pub fn auto_weapon(
     tick: Res<TickCount>,
     mut commands: Commands,
-    bots: Query<(Entity, &BotSettings, &Inventory, &EatState), (With<LocalEntity>, Without<Dead>)>,
+    mut bots: Query<(Entity, &BotSettings, &Inventory, &EatState, &mut CombatState, &mut Alerts), (With<LocalEntity>, Without<Dead>)>,
 ) {
     if !tick.0.is_multiple_of(10) {
         return;
     }
-    for (bot, settings, inv, eat) in &bots {
+    for (bot, settings, inv, eat, mut combat, mut alerts) in &mut bots {
         let cfg = settings.cfg();
-        if cfg.mode != Mode::Farm || !cfg.combat.auto_weapon || eat.active() || inv.id != 0 {
+        if cfg.mode != Mode::Farm || eat.active() || inv.id != 0 {
             continue;
         }
         let keep = cfg.combat.weapon_keep_percent;
@@ -161,6 +162,16 @@ pub fn auto_weapon(
         let best_hotbar = (HOTBAR_START..HOTBAR_START + 9).filter_map(|i| usable(i).map(|s| (i, s))).max_by_key(|&(_, s)| s);
         let best_main = (MAIN_START..HOTBAR_START).filter_map(|i| usable(i).map(|s| (i, s))).max_by_key(|&(_, s)| s);
         let held_score = usable(held).unwrap_or(0);
+        // 手上是武器但已经低于耐久保护:能换(开了自动换武器、有别的能用的)就换,换不了就停手
+        let worn = items::weapon_score(&slots[held]) > 0 && held_score == 0;
+        let replaceable = cfg.combat.auto_weapon && (best_hotbar.is_some() || best_main.is_some());
+        combat.weapon_worn = worn && !replaceable;
+        if combat.weapon_worn {
+            alerts.push(format!("武器耐久低于 {keep}%,没有别的武器可换,停手了"));
+        }
+        if !cfg.combat.auto_weapon {
+            continue;
+        }
 
         match (best_hotbar, best_main) {
             (Some((i, s)), main) if main.is_none_or(|(_, m)| m <= s) => {

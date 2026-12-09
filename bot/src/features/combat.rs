@@ -113,8 +113,8 @@ pub fn combat_tick(
             continue;
         }
         let combat = &cfg.combat;
-        // 吃东西、开着界面(箱子、菜单)的时候不打:真人开着界面也点不了怪
-        if eat.active() || inv.container_menu.is_some() {
+        // 吃东西、开着界面(箱子、菜单)的时候不打:真人开着界面也点不了怪;武器快坏了又没得换也不打
+        if eat.active() || inv.container_menu.is_some() || state.weapon_worn {
             stop_chase(bot, &mut state, true, &mut stops);
             continue;
         }

@@ -68,6 +68,8 @@ pub struct CombatState {
     pub chase_back: bool,
     /// 上一 tick 的位置:一 tick 跳了好几格就是被传送了(进副本、/home、死了重生),追怪的中心点跟着换
     pub last_pos: Option<azalea::Vec3>,
+    /// 手上的武器低于耐久保护、又没别的可换(auto_weapon 算):刷怪停手,免得打碎
+    pub weapon_worn: bool,
 }
 
 impl CombatState {
