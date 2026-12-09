@@ -95,16 +95,14 @@ impl Engine {
         thread::Builder::new()
             .name("eternity-engine".into())
             .spawn(move || {
-                let names: Vec<String> = state.config.read().accounts.iter().map(|a| a.name.clone()).collect();
-                let views = state.shared.clone();
-                // 引擎里哪里 panic 了,线程就没了、所有号再也不会动。至少把界面上的号标成离线并说明,别一直显示「连接中」
+                let shared = state.shared.clone();
+                // 引擎里哪里 panic 了,线程就没了、所有号再也不会动。至少把界面上的号(包括启动后才加的)标成离线并说明,
+                // 别一直显示「连接中」
                 if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(state))).is_err() {
                     error!("挂机引擎崩了");
-                    for name in names {
-                        views.view_mut(&name, |v| {
-                            v.status = Status::Offline;
-                            v.status_text = "挂机引擎出错了,请重启程序(把数据目录里的 log.txt 发给作者)".into();
-                        });
+                    for view in shared.views.write().values_mut() {
+                        view.status = Status::Offline;
+                        view.status_text = "挂机引擎出错了,请重启程序(把数据目录里的 log.txt 发给作者)".into();
                     }
                 }
             })
