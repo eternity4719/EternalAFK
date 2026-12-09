@@ -328,7 +328,7 @@ pub fn combat_tick(
                 None if !state.chasing => state.target_name.clear(),
                 None => {}
             }
-            let fired =shoot(bot, combat.weapon, held_stack, shot, &mut look, &mut state, &mut commands, &mut prediction, tick.0);
+            let fired = shoot(bot, combat.weapon, held_stack, shot, &mut look, &mut state, &mut commands, &mut prediction, tick.0);
             if let Some((target, id)) = fired {
                 state.hits.insert(target, (tick.0, id.clone()));
                 state.last_hit_at = Some(Instant::now());
