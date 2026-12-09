@@ -11,7 +11,10 @@
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- allowNativeHeapPointerTagging=false:安卓 11+ 的 arm64 给堆指针最高字节打标记,simdnbt 把标签类型存在指针的最高字节里,
+         两者冲突,解析服务器发来的 NBT 时读错类型直接崩(进服卡在「连接中」)。关掉这个应用的指针标记 -->
     <application
+        android:allowNativeHeapPointerTagging="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.eternal_afk"
