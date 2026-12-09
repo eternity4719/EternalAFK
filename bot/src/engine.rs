@@ -277,6 +277,7 @@ async fn control_loop(swarm: Swarm, state: EngineState, mut rx: UnboundedReceive
         next_start: Instant::now(),
         authing: HashSet::new(),
         auth_tx,
+        address_ok: true,
     };
     sync_config(&ctl.swarm, &ctl.state, &mut ctl.account_cfgs);
     if ctl.state.config.read().auto_start {
@@ -319,6 +320,8 @@ struct Control {
     /// 正在后台验证微软账号的号;验证完还在这里才上线,期间点了下线就作废
     authing: HashSet<String>,
     auth_tx: UnboundedSender<(String, Result<Account, String>)>,
+    /// 设置里的服务器地址解析成功了(swarm 里的地址就是它)
+    address_ok: bool,
 }
 
 impl Control {
@@ -330,11 +333,7 @@ impl Control {
                 *self.state.config.write() = cfg;
                 sync_config(&self.swarm, &self.state, &mut self.account_cfgs);
                 if server_changed {
-                    let server = self.state.config.read().server.clone();
-                    match azalea::protocol::address::ResolvableAddr::resolve(server.as_str()).await {
-                        Ok(addr) => *self.swarm.address.write() = addr,
-                        Err(e) => warn!("新服务器地址解析失败: {e}"),
-                    }
+                    self.address_ok = self.resolve_server().await;
                 }
             }
             Cmd::Start(name) => {
@@ -456,6 +455,20 @@ impl Control {
             let c = cfg.read();
             (c.name.clone(), c.auth)
         };
+        // 改过的地址没解析成功:swarm 里还是旧地址,不许悄悄连旧服(每次上线前再试一次,DNS 可能只是一时抽风)
+        if !self.address_ok {
+            self.address_ok = self.resolve_server().await;
+        }
+        if !self.address_ok {
+            let server = self.state.config.read().server.clone();
+            let text = format!("解析不了服务器地址 {server},检查一下设置里的地址");
+            self.state.shared.log(&name, "warn", text.clone());
+            self.state.shared.view_mut(&name, |v| {
+                v.status = Status::Offline;
+                v.status_text = text;
+            });
+            return;
+        }
         if auth == AuthKind::Offline {
             self.connect(key, Account::offline(&name)).await;
             return;
@@ -538,6 +551,21 @@ impl Control {
         let keys: HashSet<String> = self.clients.keys().chain(self.queue.iter()).chain(self.authing.iter()).cloned().collect();
         for key in keys {
             self.stop(&key, reason);
+        }
+    }
+
+    /// 解析设置里的服务器地址,成功就换成新地址(之后上线的号连它;已经在线的、等着重连的还是原来的服)
+    async fn resolve_server(&self) -> bool {
+        let server = self.state.config.read().server.clone();
+        match azalea::protocol::address::ResolvableAddr::resolve(server.as_str()).await {
+            Ok(addr) => {
+                *self.swarm.address.write() = addr;
+                true
+            }
+            Err(e) => {
+                warn!("服务器地址 {server} 解析失败: {e}");
+                false
+            }
         }
     }
 
