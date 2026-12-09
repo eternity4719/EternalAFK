@@ -1,5 +1,6 @@
 # 发版:改了 app/src-tauri/tauri.conf.json 的版本号推上来就自动发,不用打标签。
-# 只有改了这个文件(或 workflow 本身)的推送才触发;标签 v<版本号> 还不存在就编 Windows exe 和安卓 apk、建标签、发布 Release,存在就什么都不编。
+# 只有改了这个文件(或 workflow 本身)的推送才触发;标签 v<版本号> 还不存在就编 Windows exe、安卓 apk、
+# 网页版(Linux x64 / arm64 程序 + Docker 镜像 ghcr.io/eternity4719/eternal-afk),建标签、发布 Release,存在就什么都不编。
 # 发布说明(更新公告)用 .github/release-notes/v<版本号>.md,没写就按提交记录自动生成;版本号带 -(如 0.2.0-beta.1)发成预发布。
 # 在 Actions 页面手动跑:只编不发,产物在那次运行的 Artifacts 里(试编用)。
 #
@@ -19,6 +20,8 @@ on:
 
 permissions:
   contents: write
+  # 推 Docker 镜像到 GitHub 的镜像仓库
+  packages: write
 
 # 一次只跑一个,后来的排队;不中途取消:发布传附件传到一半被取消,会留下缺附件的 Release
 concurrency:
@@ -131,8 +134,87 @@ jobs:
           name: android
           path: EternalAFK-android.apk
 
+  # 网页版程序:x64 和 arm64 各在自己架构的机器上编(不用模拟器,快);界面先 npm run build 再编进程序
+  server:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: 装 Rust(arm 机器上不一定自带)
+        run: |
+          if ! command -v rustup > /dev/null; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: server-${{ matrix.arch }}
+      - run: npm ci && npm run build
+        working-directory: app
+      - run: cargo build --release --locked -p eternal-afk-server
+      - run: cp target/release/eternal-afk-server EternalAFK-server-linux-${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.arch }}
+          path: EternalAFK-server-linux-${{ matrix.arch }}
+
+  # Docker 镜像:两个架构的程序装进同一个镜像名;手动试编只编不推
+  docker:
+    needs: [version, server]
+    if: needs.version.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: server-*
+          path: bin
+          merge-multiple: true
+      - name: 按架构摆好程序
+        run: |
+          for arch in amd64 arm64; do
+            mkdir -p docker/$arch
+            cp bin/EternalAFK-server-linux-$arch docker/$arch/eternal-afk-server
+          done
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: needs.version.outputs.release == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: 镜像标签(带 - 的预发布版不打 latest)
+        id: tags
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          image=ghcr.io/eternity4719/eternal-afk
+          tags="$image:$VERSION"
+          case "$VERSION" in *-*) ;; *) tags="$tags,$image:latest" ;; esac
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.version.outputs.release == 'true' }}
+          tags: ${{ steps.tags.outputs.tags }}
+
   release:
-    needs: [version, windows, android]
+    needs: [version, windows, android, server, docker]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:

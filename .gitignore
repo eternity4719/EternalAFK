@@ -9,3 +9,4 @@ node_modules/
 /scripts/icon-1024.png
 /scripts/icon-android-*.png
 /scripts/icon-manifest.json
+/docker/

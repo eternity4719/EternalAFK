@@ -1,0 +1,3 @@
+# 镜像里只装 docker/<架构>/eternal-afk-server(Actions 里摆好的),别的都不用传给 docker build
+*
+!docker/
