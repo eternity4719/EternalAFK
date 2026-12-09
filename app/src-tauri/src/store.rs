@@ -4,17 +4,29 @@
 //! exe 放在写不进去的地方(Program Files 之类)就退到 %APPDATA%\EternalAFK。
 //! 密码用 Windows 的 DPAPI 加密后落盘,只有这台电脑的这个 Windows 用户解得开;
 //! 拷到别的电脑上解不开的,密码当空的,界面会提示重新填。
+//! 安卓版放在应用私有目录(别的应用读不到),密码不另外加密。
 
 use std::path::{Path, PathBuf};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use eternal_bot::config::AppConfig;
 
+#[cfg(desktop)]
 const PORTABLE_DIR: &str = "永恒挂机数据";
 const CONFIG_FILE: &str = "config.json";
 const ENC_PREFIX: &str = "dpapi:";
 
-pub fn data_dir() -> PathBuf {
+/// 安卓:应用自己的私有目录(卸载时一起删)
+#[cfg(mobile)]
+pub fn data_dir(app: &tauri::AppHandle) -> PathBuf {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir());
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+#[cfg(desktop)]
+pub fn data_dir(_app: &tauri::AppHandle) -> PathBuf {
     if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|p| p.join(PORTABLE_DIR)))
         && writable(&dir)
     {
@@ -26,6 +38,7 @@ pub fn data_dir() -> PathBuf {
     dir
 }
 
+#[cfg(desktop)]
 fn writable(dir: &Path) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
         return false;
@@ -108,7 +121,7 @@ unsafe fn take_blob(blob: windows::Win32::Security::Cryptography::CRYPT_INTEGER_
     bytes
 }
 
-// 非 Windows(以后的无界面版):不加密
+// 安卓:数据在应用私有目录里,别的应用读不到,不另外加密
 #[cfg(not(windows))]
 fn protect(_data: &[u8]) -> Option<Vec<u8>> {
     None

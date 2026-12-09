@@ -4,5 +4,6 @@ node_modules/
 # 本机测试用的服务器和账号(测试服),不进仓库
 /dev-server.txt
 /data/
-/app/src-tauri/gen
+# Tauri 每次编译自动生成的权限说明;安卓工程 gen/android 要提交(保活服务、清单是手改的),签名文件在它自己的 .gitignore 里排除
+/app/src-tauri/gen/schemas
 /scripts/icon-1024.png

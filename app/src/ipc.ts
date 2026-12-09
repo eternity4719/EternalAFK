@@ -1,6 +1,9 @@
 // 和 Rust 端对应的类型与命令。字段名照 serde 的输出(Rust 结构体字段原名,蛇形)。
 import { invoke } from "@tauri-apps/api/core";
 
+/** 安卓版:没有窗口按钮、托盘、数据文件夹,界面按手机屏幕排 */
+export const IS_ANDROID = navigator.userAgent.includes("Android");
+
 export type Mode = "idle" | "farm" | "fish";
 export type TargetSort = "angle" | "nearest" | "lowest_health";
 export type FullAction = "stop" | "drop_junk" | "command";

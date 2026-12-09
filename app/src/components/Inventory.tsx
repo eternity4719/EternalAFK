@@ -26,7 +26,8 @@ const Wrap = styled.div`
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(9, 42px);
+    /* 手机上一行九格放不下 42px,格子跟着缩 */
+    grid-template-columns: repeat(9, minmax(0, 42px));
     gap: 4px;
   }
 
@@ -43,8 +44,9 @@ const Wrap = styled.div`
 
 const Slot = styled.button`
   position: relative;
-  width: 42px;
-  height: 42px;
+  width: 100%;
+  max-width: 42px;
+  aspect-ratio: 1;
   padding: 0;
   border: 1px solid rgba(78, 130, 150, 0.2);
   border-radius: var(--radius);

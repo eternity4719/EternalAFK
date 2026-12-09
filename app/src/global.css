@@ -80,6 +80,12 @@ body,
     var(--bg);
 }
 
+/* 安卓:界面铺满全屏(状态栏、手势条底下也画背景),内容让开这两块 */
+:root[data-platform="android"] body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+
 button,
 input,
 select,

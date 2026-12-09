@@ -7,7 +7,9 @@ use std::{
 
 pub use hickory_resolver::ResolveError;
 use hickory_resolver::{
-    Name, TokioResolver, config::ResolverConfig, name_server::TokioConnectionProvider,
+    Name, TokioResolver,
+    config::{NameServerConfigGroup, ResolverConfig},
+    name_server::TokioConnectionProvider,
 };
 use tracing::warn;
 
@@ -20,9 +22,20 @@ pub type ResolverError = ResolveError;
 static RESOLVER: LazyLock<TokioResolver> = LazyLock::new(|| {
     TokioResolver::builder(TokioConnectionProvider::default())
         .unwrap_or_else(|_| {
-            warn!("System DNS resolver unavailable; falling back to Google DNS.");
+            // 永恒挂机改动:读不到系统 DNS 设置(安卓上没有 /etc/resolv.conf)时原版退到 Google DNS,
+            // 国内经常连不上;改成阿里、腾讯的公共 DNS,Google 垫底
+            warn!("System DNS resolver unavailable; falling back to public DNS.");
+            let ips = [
+                IpAddr::from([223, 5, 5, 5]),
+                IpAddr::from([119, 29, 29, 29]),
+                IpAddr::from([8, 8, 8, 8]),
+            ];
             TokioResolver::builder_with_config(
-                ResolverConfig::google(),
+                ResolverConfig::from_parts(
+                    None,
+                    Vec::new(),
+                    NameServerConfigGroup::from_ips_clear(&ips, 53, true),
+                ),
                 TokioConnectionProvider::default(),
             )
         })

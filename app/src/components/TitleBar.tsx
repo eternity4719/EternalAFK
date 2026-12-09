@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { styled } from "@linaria/react";
 import iconUrl from "../../src-tauri/icons/64x64.png";
+import { IS_ANDROID } from "../ipc";
 
 export type Page = "accounts" | "stats" | "settings" | "about";
 
@@ -57,7 +58,7 @@ const Tabs = styled.nav`
 
   button {
     position: relative;
-    padding: 0 16px;
+    padding: 0 clamp(10px, 3vw, 16px);
     border: 0;
     background: transparent;
     color: var(--text-3);
@@ -144,7 +145,6 @@ const PAGES: [Page, string][] = [
 ];
 
 export function TitleBar({ page, onPage, onServerClick }: { page: Page; onPage: (p: Page) => void; onServerClick: () => void }) {
-  const win = getCurrentWindow();
   return (
     <Bar data-tauri-drag-region>
       <Brand data-tauri-drag-region>
@@ -159,6 +159,17 @@ export function TitleBar({ page, onPage, onServerClick }: { page: Page; onPage: 
         ))}
       </Tabs>
       <Drag data-tauri-drag-region />
+      {/* 手机上一行放不下,官网入口在「关于」页 */}
+      {!IS_ANDROID && <DesktopEnd onServerClick={onServerClick} />}
+    </Bar>
+  );
+}
+
+/** 电脑版右上角:服务器官网入口 + 窗口按钮 */
+function DesktopEnd({ onServerClick }: { onServerClick: () => void }) {
+  const win = getCurrentWindow();
+  return (
+    <>
       <Server type="button" onClick={onServerClick} title="打开永恒世界服务器官网">
         永恒世界服务器 · 1.mcyyy.com
       </Server>
@@ -179,6 +190,6 @@ export function TitleBar({ page, onPage, onServerClick }: { page: Page; onPage: 
           </svg>
         </button>
       </WinButtons>
-    </Bar>
+    </>
   );
 }

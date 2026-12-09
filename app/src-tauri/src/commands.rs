@@ -11,7 +11,6 @@ use eternal_bot::{
 use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, State};
-use tauri_plugin_autostart::ManagerExt;
 use tokio::task::AbortHandle;
 
 use crate::store;
@@ -26,6 +25,15 @@ pub struct AppState {
     pub ms_code: Mutex<Option<DeviceCodeResponse>>,
     /// 微软登录:正在等玩家登录的任务,取消时掐掉
     pub ms_wait: Mutex<Option<AbortHandle>>,
+}
+
+impl AppState {
+    /// 读配置、起引擎
+    pub fn new(dir: PathBuf) -> Self {
+        let (config, password_lost) = store::load(&dir);
+        let engine = Engine::start(config.clone(), dir.clone());
+        Self { engine, config: Mutex::new(config), dir, password_lost, ms_code: Mutex::new(None), ms_wait: Mutex::new(None) }
+    }
 }
 
 #[derive(Serialize)]
@@ -116,8 +124,14 @@ pub fn save_config(app: AppHandle, state: State<'_, AppState>, config: AppConfig
         }
     }
     store::save(&state.dir, &config)?;
-    let autostart = app.autolaunch();
-    let _ = if config.launch_at_login { autostart.enable() } else { autostart.disable() };
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let autostart = app.autolaunch();
+        let _ = if config.launch_at_login { autostart.enable() } else { autostart.disable() };
+    }
+    #[cfg(mobile)]
+    let _ = app;
     *state.config.lock() = config.clone();
     state.engine.send(Cmd::SetConfig(config));
     Ok(())

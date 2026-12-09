@@ -12,6 +12,12 @@ cd app && npx tsc --noEmit                     # 界面类型检查
 python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品图集和中文名(见脚本头注释)
 ```
 
+- **安卓版**(2026-12-09 起):`cd app && npx tauri android build --apk --target aarch64`,出
+  `app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`(约 37 MB,只编 arm64)。
+  先设环境变量 `ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk`、`NDK_HOME=<SDK>\ndk\30.0.14904198`、
+  `JAVA_HOME=C:\Users\Administrator\.jdks\ms-21.0.11`,Gradle 要走代理(`GRADLE_OPTS` 带 127.0.0.1:7890)。全量约 8 分钟。
+  **签名 `gen/android/eternal-afk.jks` + `keystore.properties`(密码在里面)只在本机、不进仓库**(公开库);丢了玩家就没法覆盖升级,
+  靠 restic 备份 D:\projects。安卓专有的保活(前台服务 + 唤醒锁 + 电池白名单)在 `gen/android/.../AfkService.kt`、`MainActivity.kt`。
 - 工具链钉在 `nightly-2026-03-27`(Azalea 0.16 用了 generic_const_exprs 等 nightly 特性),别换浮动 nightly。
 - 本机编译限 6 线程、空闲优先级(全局规矩);全量 release 约 3 分钟,增量 1 分钟。
 - npm 默认镜像 npmmirror 同步慢,装不上就 `--registry=https://registry.npmjs.org/`(走代理)。
@@ -23,7 +29,9 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
 - `bot/src/features/`:各功能是 Bevy 系统。出手、用物品的系统排在 `send_position` 之前(和原版 handleKeybinds 在 tick 开头一样)。
 - `bot/src/login.rs`:客户端设置伪装、AuthMe 对话框回填(`authme:prejoin-login/submit` + `{password}`)、行为准则、聊天 /login 兜底。
 - `bot/src/netsqueeze.rs` + `vendor/azalea-protocol/src/netsqueeze.rs`:NetSqueeze 握手和解压(协议见 D:\projects\NetSqueeze)。
-- `app/src-tauri`:命令转发、配置存取(`store.rs`,密码 DPAPI)、托盘、开机自启、单实例、缺 WebView2 提示。
+- `app/src-tauri`:电脑版和安卓版共用 `lib.rs` 的 `run()`;命令转发、配置存取(`store.rs`,电脑版密码 DPAPI)。
+  只有电脑版的(托盘、开机自启、单实例、关窗缩托盘)在 `desktop.rs`,缺 WebView2 提示在 `webview2.rs`。
+  界面里按 `IS_ANDROID`(ipc.ts)区分平台,全局样式按 `:root[data-platform="android"]`。
 
 ## vendor 里改了 Azalea 什么(改动处都标了「永恒挂机改动」)
 
@@ -33,6 +41,7 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
 2. **按钮点击包的 NBT 缺长度前缀**(`custom_click_action`,原版 `lengthPrefixed(65536)`):AuthMe 对话框一提交就被踢。
 3. **NetSqueeze 解压**:读包层看到配置阶段的 `netsqueeze:enable` 就切到「帧长 + 共享 raw deflate 流」格式。
 4. **攻击后减速**(`azalea-client/.../attack.rs`):原版只在疾跑攻击/带击退时才 ×0.6、取消疾跑,Azalea 每次都减,挨打被击退时 Grim 报 Simulation。
+5. **DNS 兜底**(`azalea-protocol/src/resolve.rs`):读不到系统 DNS 设置(安卓没有 /etc/resolv.conf)时原版退到 Google DNS,国内常连不上,改成阿里、腾讯公共 DNS 在前。
 
 ## 踩过的坑(都已处理,改相关代码前先看)
 

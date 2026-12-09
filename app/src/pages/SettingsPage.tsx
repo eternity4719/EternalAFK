@@ -1,12 +1,17 @@
 import { styled } from "@linaria/react";
-import { api, type AppConfig, type AppInfo } from "../ipc";
+import { api, IS_ANDROID, type AppConfig, type AppInfo } from "../ipc";
 import { Button, Card, CardTitle, Field, Input, Switch } from "../components/ui";
 
 const Grid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
   gap: 14px;
   align-items: start;
+
+  .note {
+    font-size: 12.5px;
+    color: var(--text-3);
+  }
 `;
 
 const DEFAULT_SERVER = "1.mcyyy.com";
@@ -60,24 +65,37 @@ export function SettingsPage({ config, info, onChange }: { config: AppConfig; in
         <Field label="打开程序就全部上线" hint="勾了「参与全部上线」的号">
           <Switch checked={config.auto_start} onChange={(v) => set("auto_start", v)} />
         </Field>
-        <Field label="开机自动打开" hint="开机后直接缩在右下角托盘里挂机,不弹窗口">
-          <Switch checked={config.launch_at_login} onChange={(v) => set("launch_at_login", v)} />
-        </Field>
-        <Field label="关窗口时缩到托盘" hint="关掉的话,点关闭就是退出,所有号一起下线">
-          <Switch checked={config.close_to_tray} onChange={(v) => set("close_to_tray", v)} />
-        </Field>
+        {IS_ANDROID ? (
+          <div className="note">锁屏、切到别的应用、从最近任务里划掉,都会接着挂。要彻底退出,点通知栏里永恒挂机那条通知上的「退出」。</div>
+        ) : (
+          <>
+            <Field label="开机自动打开" hint="开机后直接缩在右下角托盘里挂机,不弹窗口">
+              <Switch checked={config.launch_at_login} onChange={(v) => set("launch_at_login", v)} />
+            </Field>
+            <Field label="关窗口时缩到托盘" hint="关掉的话,点关闭就是退出,所有号一起下线">
+              <Switch checked={config.close_to_tray} onChange={(v) => set("close_to_tray", v)} />
+            </Field>
+          </>
+        )}
       </Card>
-      <Card>
-        <CardTitle>数据</CardTitle>
-        <Field label="数据文件夹" hint={info?.data_dir}>
-          <Button size="small" onClick={() => api.openDataDir()}>
-            打开
-          </Button>
-        </Field>
-        <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>
-          配置、统计和日志都在这里。整个文件夹拷到别的电脑也能用,只是密码是按这台电脑加密的,换电脑要重新填。出了问题可以把里面的 log.txt 发给我们。
-        </div>
-      </Card>
+      {!IS_ANDROID && <DataCard info={info} />}
     </Grid>
+  );
+}
+
+/** 电脑版才有:数据文件夹(安卓版的在应用私有目录里,别的应用打不开) */
+function DataCard({ info }: { info: AppInfo | undefined }) {
+  return (
+    <Card>
+      <CardTitle>数据</CardTitle>
+      <Field label="数据文件夹" hint={info?.data_dir}>
+        <Button size="small" onClick={() => api.openDataDir()}>
+          打开
+        </Button>
+      </Field>
+      <div className="note">
+        配置、统计和日志都在这里。整个文件夹拷到别的电脑也能用,只是密码是按这台电脑加密的,换电脑要重新填。出了问题可以把里面的 log.txt 发给我们。
+      </div>
+    </Card>
   );
 }

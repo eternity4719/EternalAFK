@@ -7,7 +7,7 @@ import { Button, Card, CardTitle, Field, Input, Segmented, Select, Switch, Texta
 
 const Grid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   gap: 14px;
   align-items: start;
 `;

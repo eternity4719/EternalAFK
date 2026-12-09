@@ -124,15 +124,15 @@ export function MenuPanel({ name, menu }: { name: string; menu: MenuView }) {
       </CardTitle>
       <Body>
         <div>
-          <div className="grid" style={{ gridTemplateColumns: `repeat(${menu.cols}, 42px)` }}>
+          <div className="grid" style={{ gridTemplateColumns: `repeat(${menu.cols}, minmax(0, 42px))` }}>
             {range(0, main).map(cell)}
           </div>
           <p className="caption">自己的背包</p>
-          <div className="grid" style={{ gridTemplateColumns: "repeat(9, 42px)" }}>
+          <div className="grid" style={{ gridTemplateColumns: "repeat(9, minmax(0, 42px))" }}>
             {range(main, main + 27).map(cell)}
           </div>
           <p className="caption">快捷栏</p>
-          <div className="grid" style={{ gridTemplateColumns: "repeat(9, 42px)" }}>
+          <div className="grid" style={{ gridTemplateColumns: "repeat(9, minmax(0, 42px))" }}>
             {range(main + 27, main + 36).map(cell)}
           </div>
         </div>

@@ -20,7 +20,7 @@ const Main = styled.main`
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 18px 20px 28px;
+  padding: 18px clamp(10px, 3vw, 20px) 28px;
 `;
 
 const Toast = styled.div`
