@@ -76,6 +76,11 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
    - SRV 查询加 3 秒超时,系统 DNS 没回应再问公共 DNS,都不行按填的地址连(2026-12-09 玩家报:默认地址查 SRV 每次卡 80 秒报解析失败,
      有的路由器、加速器不回应 SRV;默认地址的 SRV 指向 `mcip` 那个域名的 25566 端口,玩家手填那个就好了)。
    - 查 IP 先走系统解析(和原版客户端、浏览器一样认系统 DNS、hosts、代理软件),不行再用 hickory。
+6. **物品组件里的 ItemStackTemplate**(`azalea-inventory`,`slot.rs` 的 `read_template` + components 里 4 个手写编解码):
+   26.1 起 `container`(潜影盒,每格前多一个有无布尔)、`bundle_contents`、`charged_projectiles`、`use_remainder` 里的物品是
+   「物品、数量、组件」,Azalea 0.16 按 ItemStack「数量、物品、组件」读。收纳袋、弩长度碰巧一样,只是读错;潜影盒直接错位,
+   **整个背包包解不出来被丢掉,界面上背包是空的**(2026-12-13 玩家报,背包里带潜影盒的号上线就这样)。
+   解包失败 Azalea 只记一行 `Error reading packet ...` 就丢包、连接照常,背包/格子包解不出来先查这个;`cargo test -p azalea-inventory --test templates`。
 
 ## 踩过的坑(都已处理,改相关代码前先看)
 

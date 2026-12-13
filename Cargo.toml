@@ -16,3 +16,5 @@ lto = "thin"
 azalea-protocol = { path = "vendor/azalea-protocol" }
 # 改过的 azalea-client:攻击后减速只在疾跑时做(和原版一致,不然挨打时 Grim 报移动模拟对不上)
 azalea-client = { path = "vendor/azalea-client" }
+# 改过的 azalea-inventory:26.1 的潜影盒、收纳袋、弩里的物品是 ItemStackTemplate 编码(不改的话带潜影盒的号上线背包是空的)
+azalea-inventory = { path = "vendor/azalea-inventory" }
