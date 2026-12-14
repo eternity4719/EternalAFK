@@ -253,9 +253,16 @@ export function Inventory({ slots, held, onDrop, onSelect }: { slots: SlotView[]
               </Button>
             </>
           ) : (
-            <div className="info">
-              <span>空格子{open >= 36 && open <= 44 ? ",可以切到这一格空手" : ""}</span>
-            </div>
+            <>
+              <div className="info">
+                <span>空格子</span>
+              </div>
+              {open >= 36 && open <= 44 && open !== heldIndex && (
+                <Button size="small" onClick={() => onSelect(open - 36)}>
+                  切到这一格(空手)
+                </Button>
+              )}
+            </>
           )}
           <Button size="small" variant="ghost" onClick={() => setOpen(null)}>
             关闭
