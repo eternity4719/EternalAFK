@@ -81,6 +81,12 @@ python scripts/gen-items.py <26.1.id.json> <zh_cn.json>   # 重新生成物品�
    「物品、数量、组件」,Azalea 0.16 按 ItemStack「数量、物品、组件」读。收纳袋、弩长度碰巧一样,只是读错;潜影盒直接错位,
    **整个背包包解不出来被丢掉,界面上背包是空的**(2026-12-13 玩家报,背包里带潜影盒的号上线就这样)。
    解包失败 Azalea 只记一行 `Error reading packet ...` 就丢包、连接照常,背包/格子包解不出来先查这个;`cargo test -p azalea-inventory --test templates`。
+7. **按 NBT 发的组件、漏读的字段**(`azalea-inventory/src/components/mod.rs`,同样是错一个字节整个背包就空;2026-12-23 玩家报上了弦的弩):
+   - 服务端 `DataComponents.java` 里**没写 `networkSynchronized` 的组件一律按 NBT 发**:`intangible_projectile`(多重射击、无限上弦的箭带着,
+     Azalea 当 0 字节读)、`recipes`(知识之书)、`lock`。
+   - `bees` 每只蜜蜂前面漏了实体类型(带蜜蜂的蜂箱、蜂巢);`can_break`/`can_place_on` 末尾漏了组件条件(只认空的,带条件的仍报错);
+     `EquipmentSlotGroup` 漏了 saddle;`ItemUseAnimation` 漏了 bundle、spear。
+   - 当天把 110 个组件对过服务端编码。知道但没改的(正常玩不到):`equippable` 和 `play_sound` 用自定义音效、`damage_type` 组件是 0 号伤害类型。
 
 ## 踩过的坑(都已处理,改相关代码前先看)
 

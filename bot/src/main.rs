@@ -53,8 +53,9 @@ fn main() {
         for (i, name) in names.iter().enumerate() {
             if let Some(v) = engine.shared.views.read().get(&name.to_lowercase()) {
                 let held = v.inventory.get(36 + v.held_slot as usize).map(|s| s.id.clone()).unwrap_or_default();
+                let bag = v.inventory.iter().filter(|s| !s.id.is_empty()).count();
                 println!(
-                    "[状态 {name}] {:?} {} | {} | 手上第 {} 格 {held} | {:?} 朝 {:.0}/{:.0} | 血 {:.0} 饱食 {} | 击杀 {} 渔获 {} | 怪 {} 人 {} | 提示 {:?}",
+                    "[状态 {name}] {:?} {} | {} | 手上第 {} 格 {held} | 背包 {bag} 格有东西 | {:?} 朝 {:.0}/{:.0} | 血 {:.0} 饱食 {} | 击杀 {} 渔获 {} | 怪 {} 人 {} | 提示 {:?}",
                     v.status,
                     v.status_text,
                     v.activity,

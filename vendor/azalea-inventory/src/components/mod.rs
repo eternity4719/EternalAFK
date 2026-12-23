@@ -31,7 +31,7 @@ use azalea_registry::{
 };
 pub use profile::*;
 use serde::{Serialize, Serializer, ser::SerializeMap};
-use simdnbt::owned::{Nbt, NbtCompound};
+use simdnbt::owned::{Nbt, NbtCompound, NbtList, NbtTag};
 use tracing::trace;
 
 use crate::{ItemStack, item::consume_effect::ConsumeEffect};
@@ -399,6 +399,30 @@ pub struct BlockPredicate {
     pub properties: Option<Vec<BlockStatePropertyMatcher>>,
     #[serde(skip_serializing_if = "is_default")]
     pub nbt: Option<NbtCompound>,
+    #[serde(skip)]
+    pub components: NoComponentMatchers,
+}
+
+/// 永恒挂机改动:方块谓词末尾的 DataComponentMatchers(精确匹配、部分匹配两个列表),Azalea 漏读了。
+/// 只认两个都空的(几乎都是),真带了组件条件就报错
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NoComponentMatchers;
+impl AzBuf for NoComponentMatchers {
+    fn azalea_read(buf: &mut Cursor<&[u8]>) -> Result<Self, BufReadError> {
+        let exact = u32::azalea_read_var(buf)?;
+        if exact != 0 {
+            return Err(BufReadError::Custom("block predicate with component matchers".to_owned()));
+        }
+        let partial = u32::azalea_read_var(buf)?;
+        if partial != 0 {
+            return Err(BufReadError::Custom("block predicate with component matchers".to_owned()));
+        }
+        Ok(Self)
+    }
+    fn azalea_write(&self, buf: &mut impl io::Write) -> io::Result<()> {
+        0u32.azalea_write_var(buf)?;
+        0u32.azalea_write_var(buf)
+    }
 }
 
 #[derive(AzBuf, Clone, Debug, PartialEq, Serialize)]
@@ -433,6 +457,8 @@ pub enum EquipmentSlotGroup {
     Head,
     Armor,
     Body,
+    // 永恒挂机改动:Azalea 漏了
+    Saddle,
 }
 
 // this is duplicated in azalea-entity, BUT the one there has a different
@@ -501,8 +527,19 @@ pub struct EnchantmentGlintOverride {
     pub show_glint: bool,
 }
 
-#[derive(AzBuf, Clone, Debug, PartialEq, Serialize)]
+// 永恒挂机改动:这个组件服务端没写专门的网络编码,按 NBT 发(空复合标签 2 字节),不是 0 字节。
+// 多重射击的弩上弦后多出来的箭带着它,按 0 字节读会错位,整个背包包解不出来
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct IntangibleProjectile;
+impl AzBuf for IntangibleProjectile {
+    fn azalea_read(buf: &mut Cursor<&[u8]>) -> Result<Self, BufReadError> {
+        NbtTag::azalea_read(buf)?;
+        Ok(Self)
+    }
+    fn azalea_write(&self, buf: &mut impl io::Write) -> io::Result<()> {
+        NbtCompound::new().azalea_write(buf)
+    }
+}
 
 #[derive(AzBuf, Clone, Debug, PartialEq, Serialize)]
 pub struct MobEffectDetails {
@@ -807,10 +844,27 @@ pub struct OminousBottleAmplifier {
     pub amplifier: i32,
 }
 
-#[derive(AzBuf, Clone, Debug, PartialEq, Serialize)]
+// 永恒挂机改动:没有专门的网络编码,按 NBT 发(字符串列表)
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(transparent)]
 pub struct Recipes {
     pub recipes: Vec<Identifier>,
+}
+impl AzBuf for Recipes {
+    fn azalea_read(buf: &mut Cursor<&[u8]>) -> Result<Self, BufReadError> {
+        let recipes = match NbtTag::azalea_read(buf)? {
+            NbtTag::List(NbtList::String(ids)) => ids.iter().map(|id| Identifier::from(id.to_str().as_ref())).collect(),
+            _ => Vec::new(),
+        };
+        Ok(Self { recipes })
+    }
+    fn azalea_write(&self, buf: &mut impl io::Write) -> io::Result<()> {
+        let list = match self.recipes.is_empty() {
+            true => NbtList::Empty,
+            false => NbtList::String(self.recipes.iter().map(|id| id.to_string().into()).collect()),
+        };
+        NbtTag::List(list).azalea_write(buf)
+    }
 }
 
 #[derive(AzBuf, Clone, Debug, PartialEq, Serialize)]
@@ -954,8 +1008,8 @@ pub struct BlockState {
 
 #[derive(AzBuf, Clone, Debug, PartialEq, Serialize)]
 pub struct BeehiveOccupant {
-    #[serde(skip_serializing_if = "is_default")]
-    pub entity_data: NbtCompound,
+    // 永恒挂机改动:前面有个实体类型编号,Azalea 漏读了,带蜜蜂的蜂箱、蜂巢一读就错位
+    pub entity_data: EntityData,
     #[var]
     pub ticks_in_hive: i32,
     #[var]
@@ -968,9 +1022,11 @@ pub struct Bees {
     pub occupants: Vec<BeehiveOccupant>,
 }
 
+// 永恒挂机改动:没有专门的网络编码,按 NBT 发(物品谓词),不是字符串
 #[derive(AzBuf, Clone, Debug, PartialEq, Serialize)]
+#[serde(transparent)]
 pub struct Lock {
-    pub key: String,
+    pub predicate: NbtCompound,
 }
 
 #[derive(AzBuf, Clone, Debug, PartialEq, Serialize)]
@@ -1039,11 +1095,14 @@ pub enum ItemUseAnimation {
     Drink,
     BlockKind,
     Bow,
-    Spear,
+    // 永恒挂机改动:5 号是三叉戟,末尾漏了收纳袋和长矛
+    Trident,
     Crossbow,
     Spyglass,
     TootHorn,
     Brush,
+    Bundle,
+    Spear,
 }
 
 // 永恒挂机改动:convert_into 按 ItemStackTemplate 编码(见 slot.rs 的 read_template)
